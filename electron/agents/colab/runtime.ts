@@ -1,5 +1,6 @@
 import {
   COLAB_TIERS,
+  colabOpenCodeModelId,
   DEFAULT_COLAB_PORT,
   DEFAULT_COLAB_SESSION,
   type ColabBootPhase,
@@ -10,6 +11,10 @@ import {
 } from "../../../shared/colab-gpu";
 import { runExecutable } from "../../platform/executables";
 import { findColabCli } from "./cli";
+import {
+  registerColabInOpenCode,
+  unregisterColabFromOpenCode,
+} from "./opencode-config";
 import {
   cleanCliText,
   ensureG4Session,
@@ -26,6 +31,8 @@ const MAX_LOG_LINES = 80;
 const STOP_TIMEOUT_MS = 30_000;
 
 type StateListener = (state: ColabGpuState) => void;
+/** Reloads OpenCode after opencode.json changes; returns a user-facing note if reload was deferred. */
+export type OpenCodeReloadHook = () => Promise<string | undefined>;
 
 interface ActiveRunMeta {
   session: string;
@@ -33,6 +40,7 @@ interface ActiveRunMeta {
   context: ColabContext;
   port: number;
   modelName: string;
+  openCodeModelId: string;
   startedAt: number;
 }
 
@@ -41,11 +49,16 @@ export class ColabGpuRuntime {
   private current: ColabGpuState = { status: "idle" };
   private logs: string[] = [];
   private listeners = new Set<StateListener>();
+  private reloadOpenCode?: OpenCodeReloadHook;
   private abortController?: AbortController;
   private tunnel?: TunnelHandle;
   private meta?: ActiveRunMeta;
   private billingLikely = false;
   private activeJob?: Promise<void>;
+
+  setOpenCodeReload(hook: OpenCodeReloadHook) {
+    this.reloadOpenCode = hook;
+  }
 
   state(): ColabGpuState {
     return this.current;
@@ -111,6 +124,7 @@ export class ColabGpuRuntime {
       context: options.context,
       port: options.port ?? DEFAULT_COLAB_PORT,
       modelName: tierInfo.modelName,
+      openCodeModelId: colabOpenCodeModelId(tierInfo.modelName),
       startedAt: Date.now(),
     };
     this.meta = meta;
@@ -204,13 +218,46 @@ export class ColabGpuRuntime {
     });
 
     this.tunnel = handle;
+    const sync = await this.syncOpenCodeRegistration(endpoint, meta);
+    this.appendLog(
+      sync.synced
+        ? `[opencode] Registered ${meta.openCodeModelId}`
+        : `[opencode] ${sync.note ?? "Skipped OpenCode config sync"}`,
+    );
     this.appendLog(`[tunnel] Ready at ${endpoint}`);
     this.emit({
       status: "running",
       ...meta,
       endpoint,
+      openCodeSynced: sync.synced,
+      openCodeNote: sync.note,
       logs: this.logs,
     });
+  }
+
+  private async syncOpenCodeRegistration(
+    endpoint: string,
+    meta: ActiveRunMeta,
+  ): Promise<{ synced: boolean; note?: string }> {
+    const written = await registerColabInOpenCode({
+      endpoint,
+      tier: meta.tier,
+      context: meta.context,
+      modelName: meta.modelName,
+    }).catch((err) => ({
+      synced: false,
+      configPath: "",
+      note:
+        err instanceof Error
+          ? err.message
+          : "Couldn't write OpenCode provider config.",
+    }));
+    if (!written.synced) return { synced: false, note: written.note };
+
+    const reloadNote = await this.reloadOpenCode?.().catch((err) =>
+      err instanceof Error ? err.message : "OpenCode reload deferred.",
+    );
+    return { synced: true, note: reloadNote };
   }
 
   async reconnectTunnel(): Promise<ColabGpuState> {
@@ -281,6 +328,9 @@ export class ColabGpuRuntime {
         return this.current;
       }
     }
+
+    await unregisterColabFromOpenCode().catch(() => {});
+    await this.reloadOpenCode?.().catch(() => {});
 
     this.billingLikely = false;
     this.meta = undefined;

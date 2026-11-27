@@ -173,6 +173,19 @@ function ColabStartingPanel({
   );
 }
 
+function openCodeHint(
+  gpu: Extract<ColabGpuState, { status: "running" | "tunnel-dropped" }>,
+): string {
+  if (gpu.status === "tunnel-dropped") {
+    return `Model ${gpu.openCodeModelId} will resume once the tunnel reconnects.`;
+  }
+  if (gpu.openCodeNote) return gpu.openCodeNote;
+  if (gpu.openCodeSynced) {
+    return `Added under Colab G4 in OpenCode's model picker (${gpu.openCodeModelId}).`;
+  }
+  return "Could not update opencode.json; point OpenCode to this endpoint manually.";
+}
+
 function ColabLivePanel({
   gpu,
   now,
@@ -227,10 +240,7 @@ function ColabLivePanel({
           </button>
         </div>
       </div>
-      <SettingsRow
-        label="Local endpoint"
-        hint="OpenAI- and Anthropic-compatible server tunneled to this computer."
-      >
+      <SettingsRow label="OpenCode model" hint={openCodeHint(gpu)}>
         <code className="colab-endpoint">{gpu.endpoint}</code>
         <button type="button" onClick={copyEndpoint}>
           {copied ? <Check size={13} /> : <Copy size={13} />}

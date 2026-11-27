@@ -67,11 +67,13 @@ beforeEach(async () => {
     COLAB_SSH_BIN: process.env.COLAB_SSH_BIN,
     COLAB_SSH_KEY: process.env.COLAB_SSH_KEY,
     COLAB_RETRY_BASE_MS: process.env.COLAB_RETRY_BASE_MS,
+    COLAB_OPENCODE_CONFIG: process.env.COLAB_OPENCODE_CONFIG,
   };
   const key = join(root, "id_ed25519_colab");
   await writeFile(key, "fake-key", "utf8");
   process.env.COLAB_SSH_KEY = key;
   process.env.COLAB_RETRY_BASE_MS = "50";
+  process.env.COLAB_OPENCODE_CONFIG = join(root, "opencode", "opencode.json");
   modelPort = await startFakeModelServer();
 });
 
@@ -147,6 +149,11 @@ describe("ColabGpuRuntime", () => {
     );
 
     const runtime = new ColabGpuRuntime();
+    let reloadCount = 0;
+    runtime.setOpenCodeReload(async () => {
+      reloadCount += 1;
+      return undefined;
+    });
     const phases: string[] = [];
     runtime.subscribe((s) => {
       if (s.status === "starting" && !phases.includes(s.phase)) {
@@ -160,7 +167,18 @@ describe("ColabGpuRuntime", () => {
     if (running.status === "running") {
       expect(running.endpoint).toBe(`http://127.0.0.1:${modelPort}/v1`);
       expect(running.modelName).toBe("glm-5.3-flash-uncensored-2.51bpw");
+      expect(running.openCodeModelId).toBe(
+        "colab-g4/glm-5.3-flash-uncensored-2.51bpw",
+      );
+      expect(running.openCodeSynced).toBe(true);
     }
+    const syncedConfig = JSON.parse(
+      await readFile(process.env.COLAB_OPENCODE_CONFIG!, "utf8"),
+    ) as { provider: Record<string, { options: { baseURL: string } }> };
+    expect(syncedConfig.provider["colab-g4"]?.options.baseURL).toBe(
+      `http://127.0.0.1:${modelPort}/v1`,
+    );
+    expect(reloadCount).toBe(1);
     expect(phases).toContain("allocating");
     expect(phases).toContain("building");
     expect(phases).toContain("downloading");
@@ -178,9 +196,15 @@ describe("ColabGpuRuntime", () => {
     const reconnected = await runtime.reconnectTunnel();
     expect(reconnected.status).toBe("running");
 
-    // Stop kills tunnel and calls `colab stop -s glm53`
+    // Stop kills tunnel, calls `colab stop -s glm53`, and removes OpenCode provider entry
     const stopped = await runtime.stop();
     expect(stopped).toEqual({ status: "idle" });
+
+    const cleanedConfig = JSON.parse(
+      await readFile(process.env.COLAB_OPENCODE_CONFIG!, "utf8"),
+    ) as { provider: Record<string, unknown> };
+    expect(cleanedConfig.provider["colab-g4"]).toBeUndefined();
+    expect(reloadCount).toBeGreaterThanOrEqual(2);
 
     const calls = await readFile(logFile, "utf8");
     expect(calls).toContain("new -s glm53 --gpu G4");

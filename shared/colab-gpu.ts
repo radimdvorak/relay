@@ -60,6 +60,11 @@ export const COLAB_TIERS: Record<ColabTier, ColabTierInfo> = {
 export const COLAB_G4_BURN_RATE = 10.05;
 export const DEFAULT_COLAB_PORT = 18100;
 export const DEFAULT_COLAB_SESSION = "glm53";
+export const COLAB_OPENCODE_PROVIDER_ID = "colab-g4";
+
+export function colabOpenCodeModelId(modelName: string): string {
+  return `${COLAB_OPENCODE_PROVIDER_ID}/${modelName}`;
+}
 
 /** Compute-unit reading reported by `colab usage`. */
 export interface ColabUsage {
@@ -159,6 +164,9 @@ export type ColabGpuState =
       port: number;
       endpoint: string;
       modelName: string;
+      openCodeModelId: string;
+      openCodeSynced: boolean;
+      openCodeNote?: string;
       startedAt: number;
       logs: string[];
     }
@@ -170,6 +178,7 @@ export type ColabGpuState =
       port: number;
       endpoint: string;
       modelName: string;
+      openCodeModelId: string;
       startedAt: number;
       message: string;
       logs: string[];

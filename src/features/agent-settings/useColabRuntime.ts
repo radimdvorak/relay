@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
 import {
   COLAB_G4_BURN_RATE,
   isColabBilling,
@@ -21,26 +22,39 @@ export function estimateColabBurn(startedAt: number, now: number): string {
 
 /** Tracks the managed Google Colab G4 runtime state from the main process. */
 export function useColabRuntime() {
+  const qc = useContext(QueryClientContext);
   const [gpu, setGpu] = useState<ColabGpuState>({ status: "idle" });
   const [error, setError] = useState<unknown>();
   const [now, setNow] = useState(() => Date.now());
+  const lastStatus = useRef<ColabGpuState["status"]>("idle");
 
   useEffect(() => {
     let alive = true;
     void api
       .colabGpuState()
       .then((initial) => {
-        if (alive) setGpu(initial);
+        if (!alive) return;
+        lastStatus.current = initial.status;
+        setGpu(initial);
       })
       .catch(() => {});
     const off = api.onColabGpuState((next) => {
-      if (alive) setGpu(next);
+      if (!alive) return;
+      const prev = lastStatus.current;
+      lastStatus.current = next.status;
+      setGpu(next);
+      if (
+        prev !== next.status &&
+        (next.status === "running" || next.status === "idle")
+      ) {
+        void qc?.invalidateQueries({ queryKey: ["agent-models", "opencode"] });
+      }
     });
     return () => {
       alive = false;
       off();
     };
-  }, []);
+  }, [qc]);
 
   const billing = isColabBilling(gpu);
 
