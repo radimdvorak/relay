@@ -66,6 +66,20 @@ export function colabOpenCodeModelId(modelName: string): string {
   return `${COLAB_OPENCODE_PROVIDER_ID}/${modelName}`;
 }
 
+export function isColabOpenCodeModel(modelId: string | undefined): boolean {
+  return Boolean(
+    modelId && modelId.startsWith(`${COLAB_OPENCODE_PROVIDER_ID}/`),
+  );
+}
+
+export function tierFromColabModel(modelId: string | undefined): ColabTier {
+  if (!modelId) return "2.51";
+  for (const tier of colabTiers) {
+    if (modelId.includes(tier)) return tier;
+  }
+  return "2.51";
+}
+
 /** Compute-unit reading reported by `colab usage`. */
 export interface ColabUsage {
   balance: number;

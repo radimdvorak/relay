@@ -22,6 +22,7 @@ import { ErrorBox, Spinner } from "../../ui/ui";
 import { ColabGpuControls } from "./ColabGpuControls";
 import { useColabRuntime } from "./useColabRuntime";
 import { useColabSetup, type ColabSetupController } from "./useColabSetup";
+import "./colab-gpu.css";
 
 function formatBalance(usage: ColabUsage): string {
   const rate = `${usage.ratePerHour.toFixed(2)} CU/hr`;
