@@ -78,6 +78,19 @@ function popoverGlyph(tone: "live" | "warn" | "booting" | "off") {
   return <span className="colab-dot" data-warn={tone === "warn" || undefined} />;
 }
 
+function idleLabel(gpu: ColabGpuState): string | undefined {
+  if (
+    gpu.status !== "starting" &&
+    gpu.status !== "running" &&
+    gpu.status !== "tunnel-dropped"
+  ) {
+    return undefined;
+  }
+  if (gpu.idleStopMinutes === 0) return "Off";
+  if (gpu.idleStopMinutes === 60) return "1hr";
+  return `${gpu.idleStopMinutes}min`;
+}
+
 function ColabPopoverRows({
   gpu,
   billing,
@@ -89,6 +102,8 @@ function ColabPopoverRows({
   model?: string;
   endpoint?: string;
 }) {
+  const idle = idleLabel(gpu);
+
   return (
     <div className="colab-pop-rows">
       {model && (
@@ -101,6 +116,12 @@ function ColabPopoverRows({
         <span>Burn rate</span>
         <b>{billing ? `${COLAB_G4_BURN_RATE.toFixed(2)} CU/hr` : "Off"}</b>
       </div>
+      {idle && (
+        <div className="colab-pop-row">
+          <span>Auto-stop idle</span>
+          <b>{idle}</b>
+        </div>
+      )}
       {endpoint && (
         <div className="colab-pop-row">
           <span>Endpoint</span>

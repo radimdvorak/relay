@@ -8,6 +8,16 @@ export type ColabTier = (typeof colabTiers)[number];
 export const colabContexts = [131072, 262144] as const;
 export type ColabContext = (typeof colabContexts)[number];
 
+export const colabIdleMinutes = [0, 30, 60] as const;
+export type ColabIdleMinutes = (typeof colabIdleMinutes)[number];
+export const DEFAULT_COLAB_IDLE_MINUTES: ColabIdleMinutes = 30;
+
+export const colabIdleMinutesSchema = z.union([
+  z.literal(0),
+  z.literal(30),
+  z.literal(60),
+]);
+
 export interface ColabTierInfo {
   tier: ColabTier;
   label: string;
@@ -139,6 +149,7 @@ export type ColabSignInResult =
 export const colabGpuStartOptions = z.object({
   tier: z.enum(colabTiers),
   context: z.union([z.literal(131072), z.literal(262144)]),
+  idleStopMinutes: colabIdleMinutesSchema.optional(),
   port: z.number().int().min(1024).max(65535).optional(),
   session: z
     .string()
@@ -163,6 +174,7 @@ export type ColabGpuState =
       session: string;
       tier: ColabTier;
       context: ColabContext;
+      idleStopMinutes: ColabIdleMinutes;
       port: number;
       modelName: string;
       phase: ColabBootPhase;
@@ -175,6 +187,8 @@ export type ColabGpuState =
       session: string;
       tier: ColabTier;
       context: ColabContext;
+      idleStopMinutes: ColabIdleMinutes;
+      idleStopAt?: number;
       port: number;
       endpoint: string;
       modelName: string;
@@ -189,6 +203,8 @@ export type ColabGpuState =
       session: string;
       tier: ColabTier;
       context: ColabContext;
+      idleStopMinutes: ColabIdleMinutes;
+      idleStopAt?: number;
       port: number;
       endpoint: string;
       modelName: string;
@@ -237,5 +253,7 @@ export interface ColabGpuApi {
   colabStopGpu(): Promise<ColabGpuState>;
   /** Reopens the SSH port-forward to an already running Colab G4 VM. */
   colabReconnectTunnel(): Promise<ColabGpuState>;
+  /** Changes or disables the idle auto-stop timer on the active Colab G4 session. */
+  colabSetIdleStop(minutes: ColabIdleMinutes): Promise<ColabGpuState>;
   onColabGpuState(callback: (state: ColabGpuState) => void): () => void;
 }

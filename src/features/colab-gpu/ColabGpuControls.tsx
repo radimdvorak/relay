@@ -12,10 +12,12 @@ import {
   COLAB_G4_BURN_RATE,
   COLAB_TIERS,
   colabTiers,
+  DEFAULT_COLAB_IDLE_MINUTES,
   type ColabBootPhase,
   type ColabContext,
   type ColabGpuStartOptions,
   type ColabGpuState,
+  type ColabIdleMinutes,
   type ColabTier,
 } from "../../../shared/colab-gpu";
 import { Segmented, SettingsFooter, SettingsRow } from "../../ui/SettingsCard";
@@ -38,6 +40,49 @@ function stepIndexFor(phase: ColabBootPhase): number {
   return index < 0 ? 0 : index;
 }
 
+const IDLE_OPTIONS = [
+  ["30", "30min"],
+  ["60", "1hr"],
+  ["0", "Off"],
+] as const;
+
+function parseIdleMinutes(value: string): ColabIdleMinutes {
+  if (value === "60") return 60;
+  if (value === "0") return 0;
+  return 30;
+}
+
+function ColabTierPicker({
+  tier,
+  onChange,
+}: {
+  tier: ColabTier;
+  onChange: (tier: ColabTier) => void;
+}) {
+  return (
+    <div className="colab-tier-grid" role="radiogroup" aria-label="Quantization">
+      {colabTiers.map((key) => {
+        const item = COLAB_TIERS[key];
+        return (
+          <button
+            key={key}
+            type="button"
+            role="radio"
+            aria-checked={tier === key}
+            className={`colab-tier-btn ${tier === key ? "active" : ""}`}
+            onClick={() => onChange(key)}
+          >
+            <strong>{item.label}</strong>
+            <small>
+              {item.speed} · {item.size}
+            </small>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function ColabLaunchConfig({
   stopping,
   onStart,
@@ -47,6 +92,9 @@ function ColabLaunchConfig({
 }) {
   const [tier, setTier] = useState<ColabTier>("2.51");
   const [context, setContext] = useState<ColabContext>(131072);
+  const [idleStopMinutes, setIdleStopMinutes] = useState<ColabIdleMinutes>(
+    DEFAULT_COLAB_IDLE_MINUTES,
+  );
   const info = COLAB_TIERS[tier];
 
   return (
@@ -54,32 +102,7 @@ function ColabLaunchConfig({
       <SettingsRow
         label="Quantization"
         hint={`GLM-5.3-Flash Uncensored EXL3 + DFlash2 · Cold start ~${info.coldStart} (${info.size})`}
-        below={
-          <div
-            className="colab-tier-grid"
-            role="radiogroup"
-            aria-label="Quantization"
-          >
-            {colabTiers.map((key) => {
-              const item = COLAB_TIERS[key];
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="radio"
-                  aria-checked={tier === key}
-                  className={`colab-tier-btn ${tier === key ? "active" : ""}`}
-                  onClick={() => setTier(key)}
-                >
-                  <strong>{item.label}</strong>
-                  <small>
-                    {item.speed} · {item.size}
-                  </small>
-                </button>
-              );
-            })}
-          </div>
-        }
+        below={<ColabTierPicker tier={tier} onChange={setTier} />}
       />
       <SettingsRow
         label="Context window"
@@ -97,6 +120,17 @@ function ColabLaunchConfig({
           }
         />
       </SettingsRow>
+      <SettingsRow
+        label="Auto-stop when idle"
+        hint="Runs colab stop automatically when no Colab turns are active."
+      >
+        <Segmented
+          label="Auto-stop when idle"
+          value={String(idleStopMinutes)}
+          options={IDLE_OPTIONS}
+          onChange={(next) => setIdleStopMinutes(parseIdleMinutes(next))}
+        />
+      </SettingsRow>
       <SettingsFooter
         note={`Burns ${COLAB_G4_BURN_RATE.toFixed(2)} CU/hr on G4 until stopped.`}
       >
@@ -104,7 +138,7 @@ function ColabLaunchConfig({
           type="button"
           className="primary colab-nowrap"
           disabled={stopping}
-          onClick={() => onStart({ tier, context })}
+          onClick={() => onStart({ tier, context, idleStopMinutes })}
         >
           {stopping ? <Spinner size={12} /> : <Play size={13} />}
           {stopping ? "Stopping VM…" : "Start G4 GPU"}
@@ -190,11 +224,13 @@ function ColabLivePanel({
   gpu,
   now,
   onReconnect,
+  onSetIdleStop,
   onStop,
 }: {
   gpu: Extract<ColabGpuState, { status: "running" | "tunnel-dropped" }>;
   now: number;
   onReconnect: () => void;
+  onSetIdleStop: (minutes: ColabIdleMinutes) => void;
   onStop: () => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -247,6 +283,17 @@ function ColabLivePanel({
           {copied ? "Copied" : "Copy"}
         </button>
       </SettingsRow>
+      <SettingsRow
+        label="Auto-stop when idle"
+        hint="Ends billing automatically if no Colab turns arrive."
+      >
+        <Segmented
+          label="Auto-stop when idle"
+          value={String(gpu.idleStopMinutes)}
+          options={IDLE_OPTIONS}
+          onChange={(next) => onSetIdleStop(parseIdleMinutes(next))}
+        />
+      </SettingsRow>
     </>
   );
 }
@@ -281,6 +328,7 @@ export function ColabGpuControls({
           gpu={gpu}
           now={now}
           onReconnect={() => void runtime.reconnect()}
+          onSetIdleStop={(minutes) => void runtime.setIdleStop(minutes)}
           onStop={() => void runtime.stop()}
         />
       )}

@@ -1,12 +1,14 @@
 import {
   COLAB_TIERS,
   colabOpenCodeModelId,
+  DEFAULT_COLAB_IDLE_MINUTES,
   DEFAULT_COLAB_PORT,
   DEFAULT_COLAB_SESSION,
   type ColabBootPhase,
   type ColabContext,
   type ColabGpuStartOptions,
   type ColabGpuState,
+  type ColabIdleMinutes,
   type ColabTier,
 } from "../../../shared/colab-gpu";
 import { runExecutable } from "../../platform/executables";
@@ -38,10 +40,16 @@ interface ActiveRunMeta {
   session: string;
   tier: ColabTier;
   context: ColabContext;
+  idleStopMinutes: ColabIdleMinutes;
   port: number;
   modelName: string;
   openCodeModelId: string;
   startedAt: number;
+}
+
+function idleDurationMs(minutes: ColabIdleMinutes): number {
+  const unit = Number(process.env.COLAB_IDLE_MS_PER_MINUTE || "60000");
+  return minutes * (unit > 0 ? unit : 60_000);
 }
 
 /** Manages a single Google Colab G4 session, remote Maya provisioning, and its SSH tunnel. */
@@ -55,6 +63,9 @@ export class ColabGpuRuntime {
   private meta?: ActiveRunMeta;
   private billingLikely = false;
   private activeJob?: Promise<void>;
+  private activeTurns = 0;
+  private idleTimer?: ReturnType<typeof setTimeout>;
+  private idleStopAt?: number;
 
   setOpenCodeReload(hook: OpenCodeReloadHook) {
     this.reloadOpenCode = hook;
@@ -71,9 +82,83 @@ export class ColabGpuRuntime {
     };
   }
 
+  /** Marks an active OpenCode turn on Colab G4 so idle auto-stop never fires mid-answer. */
+  beginTurn() {
+    this.activeTurns += 1;
+    this.clearIdleTimer();
+    this.refreshIdleFields();
+  }
+
+  /** Resumes the idle auto-stop countdown once active Colab turns finish. */
+  endTurn() {
+    this.activeTurns = Math.max(0, this.activeTurns - 1);
+    if (this.activeTurns === 0) this.scheduleIdleStop();
+  }
+
+  /** Updates the idle auto-stop setting on a live or starting session. */
+  setIdleStop(minutes: ColabIdleMinutes): ColabGpuState {
+    if (!this.meta) return this.current;
+    this.meta = { ...this.meta, idleStopMinutes: minutes };
+    if (
+      this.current.status === "running" ||
+      this.current.status === "tunnel-dropped"
+    ) {
+      this.scheduleIdleStop();
+    } else if (this.current.status === "starting") {
+      this.emit({ ...this.current, idleStopMinutes: minutes });
+    }
+    return this.current;
+  }
+
   private emit(next: ColabGpuState) {
     this.current = next;
     for (const listener of this.listeners) listener(next);
+  }
+
+  private clearIdleTimer() {
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = undefined;
+    }
+    this.idleStopAt = undefined;
+  }
+
+  private refreshIdleFields() {
+    if (!this.meta) return;
+    if (
+      this.current.status === "running" ||
+      this.current.status === "tunnel-dropped"
+    ) {
+      this.emit({
+        ...this.current,
+        idleStopMinutes: this.meta.idleStopMinutes,
+        idleStopAt: this.idleStopAt,
+      });
+    }
+  }
+
+  private scheduleIdleStop() {
+    this.clearIdleTimer();
+    if (!this.meta || this.meta.idleStopMinutes === 0 || this.activeTurns > 0) {
+      this.refreshIdleFields();
+      return;
+    }
+    if (
+      this.current.status !== "running" &&
+      this.current.status !== "tunnel-dropped"
+    ) {
+      return;
+    }
+    const ms = idleDurationMs(this.meta.idleStopMinutes);
+    this.idleStopAt = Date.now() + ms;
+    this.idleTimer = setTimeout(() => {
+      if (this.activeTurns > 0 || !this.meta) return;
+      this.appendLog(
+        `[colab] Idle for ${this.meta.idleStopMinutes}min — auto-stopping G4 session to end billing.`,
+      );
+      void this.stop();
+    }, ms);
+    this.refreshIdleFields();
   }
 
   private appendLog(line: string) {
@@ -122,6 +207,7 @@ export class ColabGpuRuntime {
       session: options.session ?? DEFAULT_COLAB_SESSION,
       tier: options.tier,
       context: options.context,
+      idleStopMinutes: options.idleStopMinutes ?? DEFAULT_COLAB_IDLE_MINUTES,
       port: options.port ?? DEFAULT_COLAB_PORT,
       modelName: tierInfo.modelName,
       openCodeModelId: colabOpenCodeModelId(tierInfo.modelName),
@@ -130,6 +216,7 @@ export class ColabGpuRuntime {
     this.meta = meta;
     this.logs = [];
     this.billingLikely = false;
+    this.clearIdleTimer();
     await this.tunnel?.stop();
     this.tunnel = undefined;
 
@@ -176,6 +263,7 @@ export class ColabGpuRuntime {
       await this.connectTunnel(cliPath, keyPath, meta, signal);
     } catch (error) {
       if (signal.aborted) return;
+      this.clearIdleTimer();
       const message =
         error instanceof Error ? error.message : "Failed to start Colab G4.";
       this.appendLog(`[error] ${message}`);
@@ -210,6 +298,7 @@ export class ColabGpuRuntime {
         this.emit({
           status: "tunnel-dropped",
           ...meta,
+          idleStopAt: this.idleStopAt,
           endpoint,
           message: reason,
           logs: this.logs,
@@ -233,6 +322,7 @@ export class ColabGpuRuntime {
       openCodeNote: sync.note,
       logs: this.logs,
     });
+    this.scheduleIdleStop();
   }
 
   private async syncOpenCodeRegistration(
@@ -284,6 +374,7 @@ export class ColabGpuRuntime {
         this.emit({
           status: "tunnel-dropped",
           ...meta,
+          idleStopAt: this.idleStopAt,
           endpoint: `http://127.0.0.1:${meta.port}/v1`,
           message,
           logs: this.logs,
@@ -297,6 +388,7 @@ export class ColabGpuRuntime {
     const session = this.meta?.session ?? DEFAULT_COLAB_SESSION;
     const startedAt = this.meta?.startedAt;
 
+    this.clearIdleTimer();
     this.abortController?.abort();
     this.abortController = undefined;
 

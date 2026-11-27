@@ -68,6 +68,7 @@ beforeEach(async () => {
     COLAB_SSH_KEY: process.env.COLAB_SSH_KEY,
     COLAB_RETRY_BASE_MS: process.env.COLAB_RETRY_BASE_MS,
     COLAB_OPENCODE_CONFIG: process.env.COLAB_OPENCODE_CONFIG,
+    COLAB_IDLE_MS_PER_MINUTE: process.env.COLAB_IDLE_MS_PER_MINUTE,
   };
   const key = join(root, "id_ed25519_colab");
   await writeFile(key, "fake-key", "utf8");
@@ -238,5 +239,53 @@ describe("ColabGpuRuntime", () => {
     }
     attempts = (await readFile(countFile, "utf8")).trim().split("\n").length;
     expect(attempts).toBe(1);
+  });
+
+  it("auto-stops when idle and pauses the idle timer during active Colab turns", async () => {
+    const logFile = join(root, "idle-colab.log");
+    process.env.COLAB_IDLE_MS_PER_MINUTE = "4"; // 30min -> 120ms for fast testing
+    process.env.COLAB_BIN = await writeExec(
+      "fake-colab-idle",
+      `
+      const fs = require("node:fs");
+      fs.appendFileSync(${JSON.stringify(logFile)}, process.argv.slice(2).join(" ") + "\\n");
+      const cmd = process.argv[2];
+      if (cmd === "status") process.exit(1);
+      process.exit(0);
+      `,
+    );
+    process.env.COLAB_SSH_BIN = await writeExec(
+      "fake-ssh-idle",
+      `
+      if (process.argv.includes("-N")) {
+        setInterval(() => {}, 1000);
+      } else {
+        process.stdin.resume();
+        process.stdin.on("end", () => process.exit(0));
+      }
+      `,
+    );
+
+    const runtime = new ColabGpuRuntime();
+    await runtime.start({
+      tier: "2.51",
+      context: 131072,
+      idleStopMinutes: 30,
+      port: modelPort,
+    });
+    await waitForStatus(runtime, (s) => s.status === "running");
+
+    // Hold an active turn past the 120ms idle window: VM must stay running.
+    runtime.beginTurn();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(runtime.state().status).toBe("running");
+
+    // Once the turn finishes, idle auto-stop fires and ends billing.
+    runtime.endTurn();
+    const stopped = await waitForStatus(runtime, (s) => s.status === "idle");
+    expect(stopped).toEqual({ status: "idle" });
+
+    const calls = await readFile(logFile, "utf8");
+    expect(calls).toContain("stop -s glm53");
   });
 });

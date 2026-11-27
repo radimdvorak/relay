@@ -5,6 +5,7 @@ import {
   isColabBilling,
   type ColabGpuStartOptions,
   type ColabGpuState,
+  type ColabIdleMinutes,
 } from "../../../shared/colab-gpu";
 import { api } from "../../lib/api";
 
@@ -106,7 +107,16 @@ export function useColabRuntime() {
     }
   }
 
-  return { gpu, now, billing, error, start, stop, reconnect };
+  async function setIdleStop(minutes: ColabIdleMinutes) {
+    setError(undefined);
+    try {
+      setSnapshot(await api.colabSetIdleStop(minutes));
+    } catch (e) {
+      setError(e);
+    }
+  }
+
+  return { gpu, now, billing, error, start, stop, reconnect, setIdleStop };
 }
 
 export type ColabRuntimeController = ReturnType<typeof useColabRuntime>;
