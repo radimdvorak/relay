@@ -9,14 +9,18 @@ import {
   LogOut,
   RefreshCw,
 } from "lucide-react";
-import type {
-  ColabSetupState,
-  ColabSignInAttempt,
-  ColabUsage,
+import {
+  COLAB_G4_BURN_RATE,
+  type ColabGpuState,
+  type ColabSetupState,
+  type ColabSignInAttempt,
+  type ColabUsage,
 } from "../../../shared/colab-gpu";
 import { api } from "../../lib/api";
 import { SettingsCard, SettingsRow } from "../../ui/SettingsCard";
 import { ErrorBox, Spinner } from "../../ui/ui";
+import { ColabGpuControls } from "./ColabGpuControls";
+import { useColabRuntime } from "./useColabRuntime";
 import { useColabSetup, type ColabSetupController } from "./useColabSetup";
 
 function formatBalance(usage: ColabUsage): string {
@@ -239,6 +243,24 @@ function ColabSetupBody({ state }: { state: ColabSetupController }) {
   );
 }
 
+function disclosureBadge(
+  gpu: ColabGpuState,
+  setup?: ColabSetupState,
+): { text: string; tone?: "live" | "warn" | "ready" } {
+  if (gpu.status === "running") {
+    return { text: `Live · ${COLAB_G4_BURN_RATE.toFixed(2)} CU/hr`, tone: "live" };
+  }
+  if (gpu.status === "tunnel-dropped") {
+    return { text: "Tunnel dropped", tone: "warn" };
+  }
+  if (gpu.status === "starting") return { text: "Starting…" };
+  if (gpu.status === "stopping") return { text: "Stopping…" };
+  if (setup?.status === "ready") {
+    return { text: `${setup.usage.balance.toFixed(1)} CU`, tone: "ready" };
+  }
+  return { text: "Optional" };
+}
+
 /**
  * Quiet Labs disclosure inside OpenCode's detail panel: stays collapsed until
  * opened so users without Colab compute units aren't bothered by it.
@@ -246,10 +268,10 @@ function ColabSetupBody({ state }: { state: ColabSetupController }) {
 export function ColabGpuCard() {
   const [expanded, setExpanded] = useState(false);
   const state = useColabSetup(expanded);
-  const badge =
-    state.setup?.status === "ready"
-      ? `${state.setup.usage.balance.toFixed(1)} CU`
-      : "Optional";
+  const runtime = useColabRuntime();
+  const badge = disclosureBadge(runtime.gpu, state.setup);
+  const showControls =
+    state.setup?.status === "ready" || runtime.gpu.status !== "idle";
 
   return (
     <>
@@ -267,9 +289,9 @@ export function ColabGpuCard() {
               Google Colab G4 GPU
               <span
                 className="colab-disclosure-badge"
-                data-ready={state.setup?.status === "ready" || undefined}
+                data-tone={badge.tone}
               >
-                {badge}
+                {badge.text}
               </span>
             </span>
             <small>
@@ -282,6 +304,7 @@ export function ColabGpuCard() {
         {expanded && (
           <div className="colab-disclosure-body">
             <ColabSetupBody state={state} />
+            {showControls && <ColabGpuControls runtime={runtime} />}
             {!!state.error && (
               <div className="colab-disclosure-error">
                 <ErrorBox error={state.error} />

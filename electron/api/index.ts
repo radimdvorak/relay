@@ -62,7 +62,7 @@ export function createDispatch(
 ): Dispatch & { methods: string[] } {
   const handlers = combine([
     accountHandlers(ctx),
-    colabHandlers(),
+    colabHandlers(ctx),
     openCodeHandlers(),
     agentAccountHandlers(ctx),
     agentModelHandlers(ctx),

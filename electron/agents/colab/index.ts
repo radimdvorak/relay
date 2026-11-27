@@ -4,3 +4,4 @@ export {
   colabSignIn,
   colabSignOut,
 } from "./setup";
+export { ColabGpuRuntime, colabGpuRuntime } from "./runtime";
