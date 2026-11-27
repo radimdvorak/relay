@@ -266,3 +266,75 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+.colab-disclosure-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.colab-disclosure-head:hover {
+  background: var(--hover);
+}
+.colab-disclosure-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.colab-disclosure-text small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.colab-disclosure-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.colab-disclosure-badge {
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.colab-disclosure-badge[data-ready] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.colab-disclosure-body {
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+.colab-disclosure-error {
+  padding: 0 16px 12px;
+}
+.colab-code-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+.colab-code-form input {
+  flex: 1 1 220px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.colab-code-form input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}

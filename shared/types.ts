@@ -53,6 +53,7 @@ import type { PhoneRemoteApi } from "./remote";
 import type { AgentAccountsApi } from "./agent-accounts-api";
 import type { ComputersApi } from "./computers-api";
 import type { SharedDraftsApi } from "./drafts";
+import type { ColabGpuApi } from "./colab-gpu";
 
 interface User {
   id: number;
@@ -322,7 +323,8 @@ export interface Api
     PullReadinessApi,
     ComputersApi,
     AgentAccountsApi,
-    SharedDraftsApi {
+    SharedDraftsApi,
+    ColabGpuApi {
   inspectSymbol(
     ref: PullRef,
     head: string,
