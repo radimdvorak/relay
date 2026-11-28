@@ -12,7 +12,7 @@ import {
   threadStartedSchema,
   type CodexThreadStarted,
 } from "./codex-schemas";
-import type { CodexTransport } from "./codex-transport";
+import { CodexRequestError, type CodexTransport } from "./codex-transport";
 
 /** Where a Codex app server finds the token for Relay's tools. */
 export const RELAY_TOKEN_ENV = "RELAY_MCP_TOKEN";
@@ -67,6 +67,38 @@ async function pauseLeftoverGoal(
   else goals.goal = goal;
 }
 
+/** Codex turns down resuming or forking an archived thread. */
+const archivedThread = (error: unknown) =>
+  error instanceof CodexRequestError &&
+  error.code === -32600 &&
+  /^session [\w-]+ is archived\b/.test(error.errorMessage);
+
+/**
+ * Opens a thread that may be archived, as Relay archives a thread's along
+ * with it: brought back first, since the run carries it on. When `rearchive`
+ * is set (a fork from an archived thread), puts the source thread back in
+ * the archive right after so a reply, side turn or fork never leaves it out.
+ */
+export async function openArchived<T>(
+  transport: CodexTransport,
+  threadId: string,
+  open: () => Promise<T>,
+  rearchive = false,
+): Promise<T> {
+  try {
+    return await open();
+  } catch (error) {
+    if (!archivedThread(error)) throw error;
+    await transport.request("thread/unarchive", { threadId });
+    try {
+      return await open();
+    } finally {
+      if (rearchive)
+        await transport.request("thread/archive", { threadId }).catch(() => {});
+    }
+  }
+}
+
 /**
  * A copy of the session the run continues. A fork keeps the original's first
  * prompt as its preview, so the Codex app and VS Code would list the copy as
@@ -78,19 +110,24 @@ async function forkThread(
   fork: NonNullable<NonNullable<AgentOptions["session"]>["fork"]>,
   settings: object,
 ) {
-  const started = await transport.call(
-    "thread/fork",
-    {
-      threadId: fork.thread,
-      // None: the whole thread, a turn still running included.
-      ...(fork.at ? { lastTurnId: fork.at } : {}),
-      excludeTurns: true,
-      ...settings,
-      ephemeral: !options.session,
-    },
-    threadStartedSchema,
+  return openArchived(
+    transport,
+    fork.thread,
+    () =>
+      transport.call(
+        "thread/fork",
+        {
+          threadId: fork.thread,
+          // None: the whole thread, a turn still running included.
+          ...(fork.at ? { lastTurnId: fork.at } : {}),
+          excludeTurns: true,
+          ...settings,
+          ephemeral: !options.session,
+        },
+        threadStartedSchema,
+      ),
+    true,
   );
-  return started;
 }
 
 /** Resumes the run's session, forks the one it copies, or starts a new one. */
@@ -103,10 +140,12 @@ function threadCall(
   const fork = options.session?.fork;
   const ephemeral = !options.session;
   if (id)
-    return transport.call(
-      "thread/resume",
-      { threadId: id, excludeTurns: true, ...settings, ephemeral },
-      threadStartedSchema,
+    return openArchived(transport, id, () =>
+      transport.call(
+        "thread/resume",
+        { threadId: id, excludeTurns: true, ...settings, ephemeral },
+        threadStartedSchema,
+      ),
     );
   if (fork) return forkThread(transport, options, fork, settings);
   return transport.call(
