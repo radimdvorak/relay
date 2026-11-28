@@ -36,8 +36,9 @@ it("tells terminal sessions from Relay's and exec's by their first line", async 
     "id-guardian",
     turns,
     {
-      source: { subagent: "guardian" },
+      source: { subagent: { other: "guardian" } },
       originator: "codex-tui",
+      sessionId: "parent-thread-01",
     },
   );
   const relay = await writeCodexSession(home, "/repo", "id-relay", turns, {
@@ -48,6 +49,29 @@ it("tells terminal sessions from Relay's and exec's by their first line", async 
     source: "exec",
     originator: "codex_exec",
   });
+  const vscode = await writeCodexSession(home, "/repo", "id-vscode", turns, {
+    source: "vscode",
+    originator: "codex_vscode",
+  });
+  // The extension's MCP and subagent helpers say the same originator, but not a chat's source.
+  const vscodeMcp = await writeCodexSession(
+    home,
+    "/repo",
+    "id-vscode-mcp",
+    turns,
+    { source: "mcp", originator: "codex_vscode" },
+  );
+  const vscodeSubagent = await writeCodexSession(
+    home,
+    "/repo",
+    "id-vscode-sub",
+    turns,
+    {
+      source: { subagent: { other: "guardian" } },
+      originator: "codex_vscode",
+      sessionId: "parent-thread-02",
+    },
+  );
   expect(await codexOrigin(cli)).toEqual({
     id: "id-cli",
     cwd: "/repo",
@@ -62,9 +86,20 @@ it("tells terminal sessions from Relay's and exec's by their first line", async 
     terminal: false,
     app: true,
   });
+  expect(await codexOrigin(vscode)).toEqual({
+    id: "id-vscode",
+    cwd: "/repo",
+    terminal: false,
+    vscode: true,
+  });
+  // A helper's session_id names its parent; its own id is the thread.
+  expect((await codexOrigin(subagent))?.id).toBe("id-guardian");
   expect((await codexOrigin(subagent))?.terminal).toBe(false);
+  expect(await codexOrigin(subagent)).not.toHaveProperty("vscode");
   expect((await codexOrigin(relay))?.terminal).toBe(false);
   expect((await codexOrigin(exec))?.terminal).toBe(false);
+  expect(await codexOrigin(vscodeMcp)).not.toHaveProperty("vscode");
+  expect(await codexOrigin(vscodeSubagent)).not.toHaveProperty("vscode");
 });
 
 it("reads a first line longer than the usual head", async () => {

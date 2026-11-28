@@ -12,6 +12,7 @@ import type {
 import { agentMention, agentName } from "../../shared/agents";
 import { nextFindingNumber } from "../../shared/findings";
 import { latestReview } from "../../shared/deep-review";
+import type { FromTerminal } from "../../shared/terminal-sessions";
 
 export interface TurnPromptInput {
   chat: ProjectChat;
@@ -33,6 +34,22 @@ export interface TurnPromptInput {
   evidence?: unknown;
   /** The complete saved Relay record, for imported history too large to inline. */
   historyPath: string;
+}
+
+/** How a fork's original session is held: in the app or editor, or in a terminal. */
+function forkOrigin(from: FromTerminal) {
+  if (from.app)
+    return { at: `the ${agentName(from.provider)} app`, open: true };
+  if (from.vscode) return { at: "VS Code", open: true };
+  if (from.open)
+    return { at: "a terminal, where it is still open", open: true };
+  return { at: "a terminal", open: false };
+}
+
+/** The note on a fork that may keep running in the session it was cut from. */
+function forkNote(from: FromTerminal) {
+  const origin = forkOrigin(from);
+  return `\nThis thread continues a copy of your session from ${origin.at}, cut after your answer above.${origin.open ? " Work may continue there; re-read files before relying on what you saw." : " Re-read files before relying on what you saw."}`;
 }
 
 /**
@@ -138,11 +155,7 @@ export function turnPrompt({
   const side = !parent
     ? fork
       ? chat.fromTerminal?.how === "forked" && chat.forkedAt === fork.from.id
-        ? chat.fromTerminal.app
-          ? `\nThis thread continues a copy of your session from the ${agentName(provider)} app, cut after your answer above. Work may continue there; re-read files before relying on what you saw.`
-          : chat.fromTerminal.open
-            ? "\nThis thread continues a copy of your session from a terminal, where it is still open, cut after your answer above. Work may continue there; re-read files before relying on what you saw."
-            : "\nThis thread continues a copy of your session from a terminal, cut after your answer above. Re-read files before relying on what you saw."
+        ? forkNote(chat.fromTerminal)
         : "\nThis thread was forked from another after your answer above. Work may have continued there since; re-read files before relying on what you saw."
       : ""
     : fork

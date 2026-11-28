@@ -8,7 +8,7 @@ import { codexActivity } from "../agents/activity";
 import { eachLine, headLines, parsed } from "./scan";
 import { Transcript, type Imported } from "./transcript";
 
-/** Where a session ran and whether it came from the `codex` command in a terminal or the Codex app. */
+/** Where a session ran and whether it came from the `codex` command, the Codex app or its VS Code extension. */
 export async function codexOrigin(path: string) {
   let lines = await headLines(path);
   // `session_meta` carries the base instructions; a long set outgrows the usual read.
@@ -29,18 +29,24 @@ export function codexSessionOrigin(payload: {
   originator?: unknown;
   source?: unknown;
 }) {
-  const session = payload.source === "cli" || payload.source === "vscode";
+  // A subagent's source is an object; a chat's is one of these strings.
+  const chatSource = payload.source === "cli" || payload.source === "vscode";
+  const fromTui = payload.originator === "codex-tui";
+  const fromDesktop =
+    payload.originator === "Codex Desktop" ||
+    (payload.originator == null && payload.source === "vscode");
+  // The VS Code extension sets CODEX_INTERNAL_ORIGINATOR_OVERRIDE to "codex_vscode".
+  // Its MCP and subagent helpers set the same originator but not a chat's source.
+  const fromVsCode =
+    payload.originator === "codex_vscode" && payload.source === "vscode";
   return {
     // The TUI says "vscode" as its source since 0.160 and older ones said "cli",
-    // so the originator decides; a subagent's source is an object.
+    // so the originator decides.
     terminal:
-      (payload.originator === "codex-tui" && session) ||
+      (fromTui && chatSource) ||
       (payload.source === "cli" && payload.originator !== "relay"),
-    ...((payload.originator === "Codex Desktop" ||
-      (payload.originator == null && payload.source === "vscode")) &&
-    session
-      ? { app: true as const }
-      : {}),
+    ...(fromDesktop && chatSource ? { app: true as const } : {}),
+    ...(fromVsCode ? { vscode: true as const } : {}),
   };
 }
 

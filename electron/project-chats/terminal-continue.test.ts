@@ -158,6 +158,51 @@ it("resumes a Claude session no terminal holds, sending only what's new", async 
   expect(call.cwd).toBe(repo);
 });
 
+it("forks a VS Code Claude session, never resuming it in place", async () => {
+  await writeClaudeSession(
+    join(root, "claude-home"),
+    repo,
+    "claude-vscode-1",
+    claudeTurns(turns),
+    { entrypoint: "claude-vscode", aiTitle: "Cache guard fix", ago: HOUR },
+  );
+  const [row] = await chats.terminalSessions(projectId);
+  expect(row).toMatchObject({
+    provider: "claude",
+    id: "claude-vscode-1",
+    vscode: true,
+    live: false,
+  });
+  const { chat: summary } = await chats.continueTerminalSession(projectId, {
+    provider: "claude",
+    session: "claude-vscode-1",
+  });
+  const chat = await chats.get(summary.id);
+  expect(chat.fromTerminal).toMatchObject({
+    how: "forked",
+    vscode: true,
+    open: false,
+  });
+  expect(chat.sessions).toBeUndefined();
+  expect(chat.messages.at(-1)?.forkPoint).toEqual({
+    thread: "claude-vscode-1",
+    at: "assistant-14",
+  });
+
+  await sendAndSettle(summary.id, "claude");
+  const call = (await calls()).find((c) => c.prompt?.includes("RELAY next"));
+  expect(call.args).toEqual(
+    expect.arrayContaining([
+      "--resume=claude-vscode-1",
+      "--fork-session",
+      "--resume-session-at=assistant-14",
+    ]),
+  );
+  expect(claudeText(call)).toContain(
+    "continues a copy of your session from VS Code",
+  );
+});
+
 it("forks a Claude session a terminal still writes to, cut after its last finished answer", async () => {
   await writeClaudeSession(
     join(root, "claude-home"),
@@ -327,6 +372,25 @@ it("forks Codex sessions at their last finished turn, whether or not one looks o
     "continues a copy of your session from a terminal, cut after",
   );
   expect(prompts[1]).toContain("where it is still open");
+});
+
+it("leaves a thread's own copy of a VS Code Codex chat out of the list", async () => {
+  const home = join(root, "codex-home");
+  const vscode = { originator: "codex_vscode", ago: HOUR };
+  await writeCodexSession(home, repo, "codex-vscode-01", turns, vscode);
+  const { chat: summary } = await chats.continueTerminalSession(projectId, {
+    provider: "codex",
+    session: "codex-vscode-01",
+  });
+  await sendAndSettle(summary.id, "codex");
+  const copy = (await chats.get(summary.id)).sessions?.codex?.thread;
+  expect(copy).toBeTruthy();
+  // Codex keeps a fork's origin, so the copy looks like VS Code's own chat.
+  await writeCodexSession(home, repo, copy!, turns, vscode);
+
+  const rows = await chats.terminalSessions(projectId);
+  expect(rows.map((row) => row.id)).toEqual(["codex-vscode-01"]);
+  expect(rows[0]).toMatchObject({ vscode: true, chatId: summary.id });
 });
 
 it("continues in a new worktree with a copy of the folder's edits when the toggle is on", async () => {
