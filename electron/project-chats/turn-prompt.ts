@@ -53,6 +53,13 @@ function forkNote(from: FromTerminal) {
   return `\nThis thread continues a copy of your session from ${origin.at}, cut after your answer above.${origin.open ? " Work may continue there; re-read files before relying on what you saw." : " Re-read files before relying on what you saw."}`;
 }
 
+/** What a reviewed thread's agent is told about publishing new findings; nothing for a side conversation or a command. */
+function findingsNoteFor(chat: ProjectChat, side: boolean, command: boolean) {
+  if (!chat.reviews?.length || side || command) return "";
+  const nextFinding = nextFindingNumber(chat.findings);
+  return `\n\nIf you discover new confirmed issues, publish only the new findings as a fresh report at the end of your answer in a fenced block tagged relay-findings. Use JSON shaped like {"findings":[{"id":"F${nextFinding}","priority":"P2","title":"Short title","files":[{"path":"src/app.ts","line":42}],"reviewers":[],"check":"How you confirmed it"}],"dropped":[]}. Continue numbering from F${nextFinding}; never reuse earlier IDs or repeat old findings. Relay shows this batch under this answer with its own fix controls. For a normal answer or fix summary with no new findings, omit the block.`;
+}
+
 /**
  * What a reply's prompt tells the agent: the request, what it hasn't heard
  * yet, and the notes owed to it. `briefed` crosses those notes off the chat;
@@ -204,8 +211,7 @@ export function turnPrompt({
     (chat.scopeHeard ??= {})[heardKey] = command && tellScope ? "" : scopeKey;
   };
   const framing = `${tellScope ? `\n${scope}` : ""}${side}${input.viewing ? `\nThe file I am currently viewing is ${JSON.stringify(input.viewing)}.` : ""}`;
-  const askForFindings = !!chat.reviews?.length && !parent && !command;
-  const findingsNote = askForFindings ? newFindingsNote(chat) : "";
+  const findingsNote = findingsNoteFor(chat, !!parent, !!command);
   // The agent gets the missed messages' images first, then this one's, numbered on from them.
   let numbered = 0;
   const withFeedback = (
@@ -236,12 +242,6 @@ export function turnPrompt({
     caughtUp: !command || !updates.length,
     briefed,
   };
-}
-
-/** Asks a thread with a deep review for the findings it newly confirms, numbered on from the last. */
-function newFindingsNote(chat: ProjectChat) {
-  const nextFinding = nextFindingNumber(chat.findings);
-  return `\n\nIf you discover new confirmed issues, publish only the new findings as a fresh report at the end of your answer in a fenced block tagged relay-findings. Use JSON shaped like {"findings":[{"id":"F${nextFinding}","priority":"P2","title":"Short title","files":[{"path":"src/app.ts","line":42}],"reviewers":[],"check":"How you confirmed it"}],"dropped":[]}. Continue numbering from F${nextFinding}; never reuse earlier IDs or repeat old findings. Relay shows this batch under this answer with its own fix controls. For a normal answer or fix summary with no new findings, omit the block.`;
 }
 
 /** The PR lines the user selected, which come from a revision that may not be checked out. */

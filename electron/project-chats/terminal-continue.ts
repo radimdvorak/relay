@@ -105,6 +105,42 @@ export class TerminalContinue {
     }
   }
 
+  private async worktreeBranch(
+    projectId: string,
+    workspace: ChatWorkspace,
+    branch?: string,
+  ) {
+    const { plain } = await this.core.projects.inspect(projectId);
+    if (plain && workspace === "worktree")
+      throw new Error("Worktrees need a Git repository.");
+    const named = workspace === "worktree" ? branch : undefined;
+    const problem = named && branchNameProblem(named);
+    if (problem) throw new Error(problem);
+    return named;
+  }
+
+  private async attachWorktree(
+    chat: ProjectChat,
+    root: string,
+    branch: string | undefined,
+    provider: TerminalSession["provider"],
+  ) {
+    const { worktree } = await this.worktrees.copyFor(
+      chat,
+      root,
+      chat.title,
+      branch,
+    );
+    chat.worktree = worktree;
+    // The session ran in the project folder; its paths point there.
+    chat.movedIn = {
+      from: root,
+      to: worktree.path!,
+      owed: [`${provider}:main`],
+      copied: true,
+    };
+  }
+
   private async make(
     projectId: string,
     pick: TerminalSessionPick,
@@ -113,12 +149,7 @@ export class TerminalContinue {
     links?: LinkedFolder[],
     sourceRoot?: string,
   ) {
-    const { plain } = await this.core.projects.inspect(projectId);
-    if (plain && workspace === "worktree")
-      throw new Error("Worktrees need a Git repository.");
-    const named = workspace === "worktree" ? branch : undefined;
-    const problem = named && branchNameProblem(named);
-    if (problem) throw new Error(problem);
+    const named = await this.worktreeBranch(projectId, workspace, branch);
     const root = await this.core.projects.root(projectId);
     const session = await this.sessions.find(sourceRoot ?? root, pick);
     if (!session)
@@ -181,22 +212,8 @@ export class TerminalContinue {
       last.forkPoint = cut.point;
       chat.forkedAt = last.id;
     }
-    if (workspace === "worktree") {
-      const { worktree } = await this.worktrees.copyFor(
-        chat,
-        root,
-        chat.title,
-        named,
-      );
-      chat.worktree = worktree;
-      // The session ran in the project folder; its paths point there.
-      chat.movedIn = {
-        from: root,
-        to: worktree.path!,
-        owed: [`${session.provider}:main`],
-        copied: true,
-      };
-    }
+    if (workspace === "worktree")
+      await this.attachWorktree(chat, root, named, session.provider);
     // Stored only once whole, so no one sees it half made.
     await this.core.storage.add(chat);
     return chatSummary(chat);
