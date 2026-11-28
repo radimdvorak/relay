@@ -423,6 +423,7 @@ it("lets go of a thread's Codex copy for VS Code and resumes it on the next turn
 
   const copy = (await chats.get(summary.id)).sessions?.codex?.thread;
   expect(await chats.sessionControls.handOverCodex(summary.id)).toBe(copy);
+  expect((await chats.get(summary.id)).openedInVsCode).toBe(true);
   await sendAndSettle(summary.id, "codex");
   const threads = (await calls()).filter((c) => c.thread);
   expect(threads.slice(kept).map((c) => c.method)).toEqual(["thread/resume"]);
@@ -527,6 +528,108 @@ it("brings in the turns written in VS Code on a thread's Codex copy, once", asyn
   expect(await chats.sessionControls.catchUpFromVsCode(summary.id)).toBe(0);
 });
 
+it("brings in the turns written in VS Code on a Relay-started Codex thread after hand-over", async () => {
+  const home = join(root, "codex-home");
+  const summary = await chats.create(projectId, { kind: "project" });
+  await sendAndSettle(summary.id, "codex");
+  const before = await chats.get(summary.id);
+  const codexId = before.sessions!.codex!.thread!;
+  const relayTurn = before.messages.at(-1)!.agentTurn!;
+  await writeCodexSession(
+    home,
+    repo,
+    codexId,
+    [
+      { prompt: "RELAY next", answer: "Relay's own answer" },
+      { prompt: "VS CODE follow-up", answer: "VS CODE reply" },
+    ],
+    {
+      originator: "relay",
+      startedAt: Date.now() + 1000,
+      turnIds: [relayTurn, "vs-relay-1"],
+    },
+  );
+  // Before hand-over, Relay doesn't scan for VS Code turns on its own thread.
+  expect(await chats.sessionControls.catchUpFromVsCode(summary.id)).toBe(0);
+
+  expect(await chats.sessionControls.handOverCodex(summary.id)).toBe(codexId);
+  expect(await chats.sessionControls.catchUpFromVsCode(summary.id)).toBe(2);
+  const after = await chats.get(summary.id);
+  expect(
+    after.messages
+      .slice(before.messages.length)
+      .map((m) => [m.role, m.body, m.writtenIn]),
+  ).toEqual([
+    ["user", "VS CODE follow-up", "vscode"],
+    ["assistant", "VS CODE reply", "vscode"],
+  ]);
+  expect(await chats.sessionControls.catchUpFromVsCode(summary.id)).toBe(0);
+});
+
+it("catches up VS Code turns before sending a Relay message so they are not lost", async () => {
+  const home = join(root, "codex-home");
+  const vscode = { originator: "codex_vscode", ago: HOUR };
+  await writeCodexSession(home, repo, "codex-vscode-07", turns, vscode);
+  const { chat: summary } = await chats.continueTerminalSession(projectId, {
+    provider: "codex",
+    session: "codex-vscode-07",
+    original: true,
+  });
+  await sendAndSettle(summary.id, "codex");
+  const before = await chats.get(summary.id);
+  const codexId = before.sessions!.codex!.thread!;
+  const relayTurn = before.messages.at(-1)!.agentTurn!;
+  await writeCodexSession(
+    home,
+    repo,
+    codexId,
+    [
+      { prompt: "RELAY next", answer: "Relay's own answer" },
+      { prompt: "VS CODE before send", answer: "VS CODE reply before send" },
+    ],
+    {
+      ...vscode,
+      startedAt: Date.now() + 1000,
+      turnIds: [relayTurn, "vs-before-send"],
+    },
+  );
+  // Send directly without calling catchUpFromVsCode first (e.g. from phone or queue).
+  await chats.send(summary.id, input("codex", "@codex RELAY after vscode"));
+  await vi.waitFor(async () => {
+    const { messages } = await chats.get(summary.id);
+    expect(messages).toHaveLength(before.messages.length + 4);
+    expect(messages.at(-1)?.status).toBe("complete");
+    expect((await chats.status(summary.id))?.status).toBe("done");
+  });
+  const added = (await chats.get(summary.id)).messages.slice(
+    before.messages.length,
+  );
+  expect(added.slice(0, 2).map((m) => [m.role, m.body, m.writtenIn])).toEqual([
+    ["user", "VS CODE before send", "vscode"],
+    ["assistant", "VS CODE reply before send", "vscode"],
+  ]);
+  expect(added[2]?.body).toBe("@codex RELAY after vscode");
+});
+
+it("skips catch-up on a copy until Relay knows at least one of its own turns", async () => {
+  const home = join(root, "codex-home");
+  const vscode = { originator: "codex_vscode", ago: HOUR };
+  await writeCodexSession(home, repo, "codex-vscode-08", turns, vscode);
+  const { chat: summary } = await chats.continueTerminalSession(projectId, {
+    provider: "codex",
+    session: "codex-vscode-08",
+  });
+  // Simulate a fork created before any Relay turn id was recorded.
+  const chat = await chats.get(summary.id);
+  chat.sessions = { codex: { thread: "copy-no-turn-01" } };
+  await writeCodexSession(home, repo, "copy-no-turn-01", turns, {
+    ...vscode,
+    startedAt: Date.now() + 1000,
+    turnIds: ["copied-0", "copied-1"],
+  });
+  expect(await chats.sessionControls.catchUpFromVsCode(summary.id)).toBe(0);
+});
+
 it("carries on a VS Code Codex chat itself beside a thread that copied it", async () => {
   const home = join(root, "codex-home");
   await writeCodexSession(home, repo, "codex-vscode-06", turns, {
@@ -556,14 +659,44 @@ it("names a Codex thread started in Relay after its title, and renames it", asyn
   await chats.rename(chat.id, "Plan the tracks");
   await sendAndSettle(chat.id, "codex");
   await sendAndSettle(chat.id, "codex");
+  // Reconnecting after hand-over without renaming in Relay keeps any name set in VS Code.
+  await chats.sessionControls.handOverCodex(chat.id);
+  await sendAndSettle(chat.id, "codex");
   await chats.rename(chat.id, "Plan the stations");
   await sendAndSettle(chat.id, "codex");
   const names = (await calls()).filter((c) => c.named).map((c) => c.named.name);
-  // Once per name, though the second turn runs on the same server.
+  // Once per Relay title, even across new connections.
   expect(names).toEqual([
     "Plan the tracks (Relay)",
     "Plan the stations (Relay)",
   ]);
+});
+
+it("refuses to hand a remote thread over to local VS Code", async () => {
+  const chat = await chats.create(projectId, { kind: "project" });
+  await sendAndSettle(chat.id, "codex");
+  const storage = (
+    chats as unknown as {
+      storage: {
+        load(id: string): Promise<import("../../shared/projects").ProjectChat>;
+        save(chat: import("../../shared/projects").ProjectChat): Promise<void>;
+      };
+    }
+  ).storage;
+  const saved = await storage.load(chat.id);
+  saved.sentTo = {
+    id: "handoff-1",
+    computerId: "home-1",
+    computer: "Home desktop",
+    at: Date.now(),
+    state: "away",
+  };
+  await storage.save(saved);
+
+  await expect(chats.sessionControls.handOverCodex(chat.id)).rejects.toThrow(
+    "This thread is on Home desktop. Bring it back to continue here.",
+  );
+  expect((await chats.get(chat.id)).openedInVsCode).toBeUndefined();
 });
 
 it("continues in a new worktree with a copy of the folder's edits when the toggle is on", async () => {

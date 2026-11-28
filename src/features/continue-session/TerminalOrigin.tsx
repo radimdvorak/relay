@@ -1,12 +1,10 @@
-import { useState } from "react";
 import {
   opensInVsCode,
   type FromTerminal,
 } from "../../../shared/terminal-sessions";
 import { agentName } from "../../../shared/agents";
-import { errorMessage } from "../../../shared/error-message";
 import type { ChatSummary } from "../../../shared/projects";
-import { api } from "../../lib/api";
+import { OpenInVsCode } from "./OpenInVsCode";
 
 /** Where the session came from, and what keeps its original. */
 function origin({ app, vscode, open, provider }: FromTerminal) {
@@ -43,25 +41,6 @@ function note(from: FromTerminal) {
   return from.how === "forked"
     ? `Forked from ${held.what} · ${held.keeps}`
     : `Copied from ${held.what} · the agent reads it as text`;
-}
-
-/**
- * Opens the thread's Codex conversation in VS Code. Its chat list shows a
- * copy only after a reload, but a link opens it straight away.
- */
-function OpenInVsCode({ chatId }: { chatId: string }) {
-  const [failed, setFailed] = useState<string>();
-  const open = () => {
-    setFailed(undefined);
-    api
-      .openThreadInVsCode(chatId)
-      .catch((e: unknown) => setFailed(errorMessage(e)));
-  };
-  return (
-    <button type="button" className="text-button" title={failed} onClick={open}>
-      {failed ? "Couldn't open VS Code" : "Open in VS Code"}
-    </button>
-  );
 }
 
 /** The note under a terminal session's conversation, where the thread takes over. */

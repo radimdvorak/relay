@@ -74,6 +74,18 @@ export function opensInVsCode(thread: {
   return from.how === "resumed" || !!thread.hasCodexSession;
 }
 
+/** Whether Relay checks VS Code for new turns on the thread's Codex conversation. */
+export function catchesUpFromVsCode(thread: {
+  fromTerminal?: FromTerminal;
+  hasCodexSession?: true;
+  openedInVsCode?: true;
+}) {
+  return (
+    opensInVsCode(thread) ||
+    (!!thread.openedInVsCode && !!thread.hasCodexSession)
+  );
+}
+
 /** A session's app or editor markers, for a list row or a thread's record. */
 export const sessionOrigin = (origin: { app?: true; vscode?: true }) => ({
   ...(origin.app ? { app: true as const } : {}),
