@@ -67,6 +67,38 @@ async function pauseLeftoverGoal(
   else goals.goal = goal;
 }
 
+/**
+ * A copy of the session the run continues. A fork keeps the original's first
+ * prompt as its preview, so the Codex app and VS Code would list the copy as
+ * a twin of the original unless it gets a name of its own.
+ */
+async function forkThread(
+  transport: CodexTransport,
+  options: AgentOptions,
+  fork: NonNullable<NonNullable<AgentOptions["session"]>["fork"]>,
+  settings: object,
+) {
+  const started = await transport.call(
+    "thread/fork",
+    {
+      threadId: fork.thread,
+      // None: the whole thread, a turn still running included.
+      ...(fork.at ? { lastTurnId: fork.at } : {}),
+      excludeTurns: true,
+      ...settings,
+      ephemeral: !options.session,
+    },
+    threadStartedSchema,
+  );
+  const name = options.session?.copyName;
+  // Only a label elsewhere: an older Codex without names still runs the turn.
+  if (name)
+    await transport
+      .request("thread/name/set", { threadId: started.thread.id, name })
+      .catch(() => {});
+  return started;
+}
+
 /** Resumes the run's session, forks the one it copies, or starts a new one. */
 function startThread(
   transport: CodexTransport,
@@ -82,19 +114,7 @@ function startThread(
       { threadId: id, excludeTurns: true, ...settings, ephemeral },
       threadStartedSchema,
     );
-  if (fork)
-    return transport.call(
-      "thread/fork",
-      {
-        threadId: fork.thread,
-        // None: the whole thread, a turn still running included.
-        ...(fork.at ? { lastTurnId: fork.at } : {}),
-        excludeTurns: true,
-        ...settings,
-        ephemeral,
-      },
-      threadStartedSchema,
-    );
+  if (fork) return forkThread(transport, options, fork, settings);
   return transport.call(
     "thread/start",
     { ...settings, ephemeral },

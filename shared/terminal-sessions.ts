@@ -49,6 +49,23 @@ export const continuesAsCopy = (
   !!session.app ||
   !!session.vscode;
 
+/** Where VS Code's Codex extension opens a Codex thread, list or no list. */
+export const codexInVsCodeUrl = (threadId: string) =>
+  `vscode://openai.chatgpt/local/${encodeURIComponent(threadId)}`;
+
+/**
+ * Whether VS Code can open the thread's own Codex copy: it carries on a VS
+ * Code Codex chat, and Codex has created the copy's own session.
+ */
+export function copyOpensInVsCode(thread: {
+  fromTerminal?: FromTerminal;
+  hasCodexSession?: true;
+}) {
+  const fromVsCodeCodex =
+    thread.fromTerminal?.provider === "codex" && !!thread.fromTerminal.vscode;
+  return fromVsCodeCodex && !!thread.hasCodexSession;
+}
+
 /** A session's app or editor markers, for a list row or a thread's record. */
 export const sessionOrigin = (origin: { app?: true; vscode?: true }) => ({
   ...(origin.app ? { app: true as const } : {}),

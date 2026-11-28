@@ -1,5 +1,12 @@
-import type { FromTerminal } from "../../../shared/terminal-sessions";
+import { useState } from "react";
+import {
+  copyOpensInVsCode,
+  type FromTerminal,
+} from "../../../shared/terminal-sessions";
 import { agentName } from "../../../shared/agents";
+import { errorMessage } from "../../../shared/error-message";
+import type { ChatSummary } from "../../../shared/projects";
+import { api } from "../../lib/api";
 
 /** Where the session came from, and what keeps its original. */
 function origin({ app, vscode, open, provider }: FromTerminal) {
@@ -36,8 +43,32 @@ function note(from: FromTerminal) {
     : `Copied from ${held.what} · the agent reads it as text`;
 }
 
+/**
+ * Opens the thread's Codex copy in VS Code. Its chat list shows the copy only
+ * after a reload, but a link opens it straight away.
+ */
+function OpenInVsCode({ chatId }: { chatId: string }) {
+  const [failed, setFailed] = useState<string>();
+  const open = () => {
+    setFailed(undefined);
+    api
+      .openThreadInVsCode(chatId)
+      .catch((e: unknown) => setFailed(errorMessage(e)));
+  };
+  return (
+    <button type="button" className="text-button" title={failed} onClick={open}>
+      {failed ? "Couldn't open VS Code" : "Open in VS Code"}
+    </button>
+  );
+}
+
 /** The note under a terminal session's conversation, where the thread takes over. */
-export const terminalOriginNote = (from: FromTerminal) => ({
-  text: note(from),
-  title: `Brought over from ${agentName(from.provider)} session ${from.session}. Not shown from ${origin(from).from}: thinking, images, subagents' own transcripts, local command output, and each turn's changes.`,
-});
+export function terminalOriginNote(chat: ChatSummary, from: FromTerminal) {
+  return {
+    text: note(from),
+    title: `Brought over from ${agentName(from.provider)} session ${from.session}. Not shown from ${origin(from).from}: thinking, images, subagents' own transcripts, local command output, and each turn's changes.`,
+    ...(copyOpensInVsCode(chat)
+      ? { action: <OpenInVsCode chatId={chat.id} /> }
+      : {}),
+  };
+}

@@ -187,6 +187,8 @@ export interface AgentOptions {
     id?: string;
     /** With no `id` yet: start as a copy of this session, cut after the point. */
     fork?: ForkPoint;
+    /** What the copy is called in the agent's own app or editor; Codex names its fork so. */
+    copyName?: string;
     onId: (id: string) => Promise<void>;
     /** Where the session stands after this turn, for a later `fork`. */
     onPoint?: (at: string) => void;
