@@ -13,6 +13,15 @@ const when = (updated: number) =>
     ? "just now"
     : timeAgo(new Date(updated).toISOString());
 
+/** The muted note on where a session came from, when it isn't already in Relay. */
+function from(session: TerminalSession) {
+  if (session.app)
+    return `from the ${agentName(session.provider)} app, continues as a copy`;
+  if (session.vscode) return "from VS Code, continues as a copy";
+  if (session.live) return "open in a terminal, continues as a copy";
+  return continuesAsCopy(session) ? "continues as a copy" : undefined;
+}
+
 /** The muted line under a session's title. */
 export function sessionDetail(session: TerminalSession) {
   return [
@@ -20,15 +29,7 @@ export function sessionDetail(session: TerminalSession) {
     when(session.updated),
     `${session.turns} ${session.turns === 1 ? "turn" : "turns"}`,
     session.accountLabel,
-    session.chatId
-      ? "in Relay"
-      : session.app
-        ? `from the ${agentName(session.provider)} app, continues as a copy`
-        : session.live
-          ? "open in a terminal, continues as a copy"
-          : continuesAsCopy(session)
-            ? "continues as a copy"
-            : undefined,
+    session.chatId ? "in Relay" : from(session),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -38,25 +39,34 @@ const AGENT_WORDS = new Set(
   terminalAgents.map((a) => agentName(a).toLocaleLowerCase()),
 );
 
+/** Whether a typed word names where the session ran; undefined when it names nothing. */
+function surfaceMatches(session: TerminalSession, word: string) {
+  if (word === "app") return !!session.app;
+  if (word === "vscode") return !!session.vscode;
+  if (word === "terminal") return !session.app && !session.vscode;
+  return undefined;
+}
+
+/** Whether one typed word matches an agent's name, where it ran, or its title. */
+function matchesWord(session: TerminalSession, title: string, word: string) {
+  if (word === "chatgpt") return session.provider === "codex" && !!session.app;
+  if (AGENT_WORDS.has(word))
+    return agentName(session.provider).toLocaleLowerCase() === word;
+  const surface = surfaceMatches(session, word);
+  return surface ?? title.includes(word);
+}
+
 /**
- * Sessions matching every word typed. An agent's name, "app" or "terminal"
- * picks where the session ran (`/resume codex app …`). "chatgpt" aliases
- * the Codex desktop app (`/resume chatgpt …`); other words search
+ * Sessions matching every word typed. An agent's name, "app", "vscode" or
+ * "terminal" picks where the session ran (`/resume codex app …`). "chatgpt"
+ * aliases the Codex desktop app (`/resume chatgpt …`); other words search
  * the title.
  */
 export function matchingSessions(sessions: TerminalSession[], search: string) {
   const words = search.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   return sessions.filter((session) => {
     const title = session.title.toLocaleLowerCase();
-    return words.every((word) =>
-      word === "chatgpt"
-        ? session.provider === "codex" && !!session.app
-        : AGENT_WORDS.has(word)
-          ? agentName(session.provider).toLocaleLowerCase() === word
-          : word === "app" || word === "terminal"
-            ? (word === "app") === !!session.app
-            : title.includes(word),
-    );
+    return words.every((word) => matchesWord(session, title, word));
   });
 }
 
@@ -90,6 +100,13 @@ export function listingOptions(
   return [notice(LOOKING, "Looking for sessions…")];
 }
 
+/** The short word before a row's title: the app it came from, or the terminal. */
+function source(session: TerminalSession) {
+  if (session.app) return `${agentName(session.provider)} app`;
+  if (session.vscode) return "VS Code";
+  return "Terminal";
+}
+
 /** The `/resume` menu's rows for the sessions matching `query`; `where` leads each one's detail. */
 export function sessionOptions(
   sessions: TerminalSession[],
@@ -101,7 +118,7 @@ export function sessionOptions(
     value: sessionKey(s),
     label: s.title,
     description: where + sessionDetail(s),
-    source: s.app ? `${agentName(s.provider)} app` : "Terminal",
+    source: source(s),
     terminal: true,
   }));
   if (found.length || query) return found;

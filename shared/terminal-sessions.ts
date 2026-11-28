@@ -11,7 +11,7 @@ export type TerminalAgent = (typeof terminalAgents)[number];
  */
 export const LIVE_WINDOW = 60_000;
 
-/** A Claude Code or Codex session started in a terminal in the project's folder. */
+/** A Claude Code or Codex session started in a terminal, an app or an editor in the project's folder. */
 export interface TerminalSession {
   provider: TerminalAgent;
   id: string;
@@ -29,6 +29,8 @@ export interface TerminalSession {
   live: boolean;
   /** Started in the agent's own app (Claude or Codex), which can carry on with it any time. */
   app?: true;
+  /** Started in the agent's VS Code extension, which can keep the session open. */
+  vscode?: true;
   /** The thread that already continues it. */
   chatId?: string;
 }
@@ -37,11 +39,21 @@ export interface TerminalSession {
  * Whether a thread carries on in a copy of the session rather than the
  * session itself: always for Codex, which can't say whether a terminal still
  * holds it, for a Claude session a terminal holds, and for one from the
- * agent's app, which keeps it in its list.
+ * agent's app or editor, which keeps it in its list.
  */
 export const continuesAsCopy = (
-  session: Pick<TerminalSession, "provider" | "live" | "app">,
-) => session.provider === "codex" || session.live || !!session.app;
+  session: Pick<TerminalSession, "provider" | "live" | "app" | "vscode">,
+) =>
+  session.provider === "codex" ||
+  session.live ||
+  !!session.app ||
+  !!session.vscode;
+
+/** A session's app or editor markers, for a list row or a thread's record. */
+export const sessionOrigin = (origin: { app?: true; vscode?: true }) => ({
+  ...(origin.app ? { app: true as const } : {}),
+  ...(origin.vscode ? { vscode: true as const } : {}),
+});
 
 export const terminalSessionPickSchema = z
   .object({
@@ -65,6 +77,8 @@ export interface FromTerminal {
   open: boolean;
   /** It came from the agent's own app. */
   app?: true;
+  /** It came from the agent's VS Code extension. */
+  vscode?: true;
   /** The last message brought over from the terminal. */
   through: string;
 }

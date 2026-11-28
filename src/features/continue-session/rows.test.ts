@@ -38,6 +38,9 @@ it("says the agent, when, how long, and what picking it will do", () => {
   expect(
     sessionDetail(session({ provider: "codex", updated: NOW - 61_000 })),
   ).toBe("Codex · 1m ago · 14 turns · continues as a copy");
+  expect(sessionDetail(session({ vscode: true }))).toBe(
+    "Claude · 2h ago · 14 turns · from VS Code, continues as a copy",
+  );
   // Already a thread: picking opens it, so whether it's live doesn't matter.
   expect(sessionDetail(session({ live: true, chatId: "c1" }))).toBe(
     "Claude · 2h ago · 14 turns · in Relay",
@@ -49,16 +52,18 @@ it("matches typed words against the title, the agent and where it ran", () => {
     session(),
     session({ id: "s2", provider: "codex", title: "Docs pass" }),
     session({ id: "s3", provider: "codex", title: "Claude docs", app: true }),
+    session({ id: "s4", provider: "codex", title: "Guard pass", vscode: true }),
   ];
   const ids = (search: string) =>
     matchingSessions(rows, search).map((r) => r.id);
   expect(ids("codex docs")).toEqual(["s2", "s3"]);
   expect(ids("claude")).toEqual(["s1"]);
   expect(ids("codex app")).toEqual(["s3"]);
+  expect(ids("codex vscode")).toEqual(["s4"]);
   expect(ids("chatgpt")).toEqual(["s3"]);
   expect(ids("CHATGPT docs")).toEqual(["s3"]);
   expect(ids("chatgpt terminal")).toEqual([]);
   expect(ids("terminal docs")).toEqual(["s2"]);
   expect(ids("  CACHE  ")).toEqual(["s1"]);
-  expect(ids("")).toHaveLength(3);
+  expect(ids("")).toHaveLength(4);
 });

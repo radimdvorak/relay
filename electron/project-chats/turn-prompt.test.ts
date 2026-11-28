@@ -91,6 +91,29 @@ it("does not replay imported history to a session that already heard it, or prep
   ).toBe("/help");
 });
 
+it("says a fork from VS Code may carry on there", () => {
+  const answer = message("answer", "Done.");
+  const input = setup([answer]);
+  input.chat.forkedAt = answer.id;
+  input.chat.fromTerminal = {
+    provider: "claude",
+    session: "editor",
+    how: "forked",
+    open: true,
+    vscode: true,
+    through: answer.id,
+  };
+  const { prompt } = turnPrompt({
+    ...input,
+    provider: "claude",
+    fork: { from: answer },
+  });
+  expect(prompt).toContain(
+    "continues a copy of your session from VS Code, cut after your answer above.",
+  );
+  expect(prompt).toContain("Work may continue there");
+});
+
 it("numbers browser comments after the screenshots of missed messages, which go out first", () => {
   const shot = (id: string) => ({
     id,

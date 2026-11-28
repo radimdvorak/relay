@@ -9,6 +9,7 @@ import type {
 } from "../../shared/projects";
 import {
   continuesAsCopy,
+  sessionOrigin,
   type TerminalSession,
   type TerminalSessionPick,
 } from "../../shared/terminal-sessions";
@@ -31,7 +32,8 @@ export function threadTitle(title: string) {
 
 /**
  * Threads that carry on a Claude Code or Codex session the user ran in a
- * terminal: resumed when nothing holds it, otherwise continued in a copy.
+ * terminal, the agent's app or its VS Code extension: resumed when nothing
+ * holds it, otherwise continued in a copy.
  */
 export class TerminalContinue {
   /** Sessions being brought over; a second pick waits for the first's thread. */
@@ -46,10 +48,15 @@ export class TerminalContinue {
   async list(projectId: string): Promise<TerminalSession[]> {
     const root = await this.core.projects.root(projectId);
     const found = await this.sessions.list(root);
+    const ownSessions = await this.threadCodexSessions(projectId, found);
     const counts = new Map<string, number>();
     for (const { provider } of accountHomes())
       counts.set(provider, (counts.get(provider) ?? 0) + 1);
-    return found.map(({ path, storage, ...session }) => {
+    const others = found.filter(
+      (session) =>
+        !(session.provider === "codex" && ownSessions.has(session.id)),
+    );
+    return others.map(({ path, storage, ...session }) => {
       const chatId = this.continuedBy(projectId, session)?.id;
       return {
         ...session,
@@ -162,7 +169,7 @@ export class TerminalContinue {
         session: session.id,
         how: !copy ? "resumed" : cut ? "forked" : "text",
         open: session.live,
-        ...(session.app ? { app: true as const } : {}),
+        ...sessionOrigin(session),
         through: last.id,
       },
     };
@@ -196,6 +203,34 @@ export class TerminalContinue {
   }
 
   /** The thread continuing the session; an archived one too, which may come back. */
+  /**
+   * The Codex sessions the project's threads work in. A thread that carries
+   * on a VS Code chat works in a fork that Codex marks as VS Code's too, so
+   * without this the list would offer the thread's own session back to it.
+   */
+  private async threadCodexSessions(
+    projectId: string,
+    found: TerminalSession[],
+  ) {
+    const ids = new Set<string>();
+    const vscodeCodex = found.some((s) => s.provider === "codex" && s.vscode);
+    if (!vscodeCodex) return ids;
+    const codexThreads = (this.core.store.get().chats ?? []).filter(
+      (c) => c.projectId === projectId && c.providers?.includes("codex"),
+    );
+    for (const summary of codexThreads) {
+      const chat = await this.core.storage
+        .load(summary.id)
+        .catch(() => undefined);
+      const replies = Object.values(chat?.replySessions ?? {});
+      for (const sessions of [chat?.sessions, ...replies]) {
+        const id = sessions?.codex?.thread;
+        if (id) ids.add(id);
+      }
+    }
+    return ids;
+  }
+
   private continuedBy(
     projectId: string,
     session: { provider: string; id: string },
