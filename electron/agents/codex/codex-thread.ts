@@ -90,17 +90,11 @@ async function forkThread(
     },
     threadStartedSchema,
   );
-  const name = options.session?.copyName;
-  // Only a label elsewhere: an older Codex without names still runs the turn.
-  if (name)
-    await transport
-      .request("thread/name/set", { threadId: started.thread.id, name })
-      .catch(() => {});
   return started;
 }
 
 /** Resumes the run's session, forks the one it copies, or starts a new one. */
-function startThread(
+function threadCall(
   transport: CodexTransport,
   options: AgentOptions,
   settings: object,
@@ -122,12 +116,49 @@ function startThread(
   );
 }
 
+/**
+ * Names the thread for VS Code and the Codex app, which list it, once per
+ * name its server hears. Only a label there: a Codex without names still
+ * runs the turn.
+ */
+async function nameThread(
+  transport: CodexTransport,
+  connection: CodexConnection,
+  threadId: string,
+  session: AgentOptions["session"],
+) {
+  const name = session?.name;
+  if (!name || connection.threadName === name) return;
+  const named = await transport
+    .request("thread/name/set", { threadId, name })
+    .then(
+      () => true,
+      () => false,
+    );
+  connection.threadName = name;
+  if (named) await session?.onNamed?.(name);
+}
+
+/** The run's thread, started, resumed or forked, and named for VS Code. */
+async function startThread(
+  transport: CodexTransport,
+  connection: CodexConnection,
+  options: AgentOptions,
+  settings: object,
+) {
+  const started = await threadCall(transport, options, settings);
+  await nameThread(transport, connection, started.thread.id, options.session);
+  return started;
+}
+
 /** The thread a server Relay kept already has, readied for this run. */
 async function keptThread(
   transport: CodexTransport,
+  connection: CodexConnection,
   kept: CodexThreadStarted,
   options: AgentOptions,
 ) {
+  await nameThread(transport, connection, kept.thread.id, options.session);
   // A hosted server can predate this Relay build. Enable the tool in its
   // live process too, without closing the user's saved conversation.
   if (options.onQuestions)
@@ -151,7 +182,7 @@ export async function openCodexThread(
 ): Promise<CodexThreadStarted> {
   const { job } = options;
   const kept = connection.started;
-  if (kept) return keptThread(transport, kept, options);
+  if (kept) return keptThread(transport, connection, kept, options);
   await transport.request("initialize", {
     clientInfo: {
       name: "relay",
@@ -224,7 +255,7 @@ export async function openCodexThread(
       ...relayServer,
     },
   };
-  const started = await startThread(transport, options, settings);
+  const started = await startThread(transport, connection, options, settings);
   if (policy) connection.threadSettings = settings;
   if (!policy && started.activePermissionProfile?.id !== "relay-one-off")
     throw new Error(

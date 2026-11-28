@@ -551,6 +551,21 @@ it("carries on a VS Code Codex chat itself beside a thread that copied it", asyn
   );
 });
 
+it("names a Codex thread started in Relay after its title, and renames it", async () => {
+  const chat = await chats.create(projectId, { kind: "project" });
+  await chats.rename(chat.id, "Plan the tracks");
+  await sendAndSettle(chat.id, "codex");
+  await sendAndSettle(chat.id, "codex");
+  await chats.rename(chat.id, "Plan the stations");
+  await sendAndSettle(chat.id, "codex");
+  const names = (await calls()).filter((c) => c.named).map((c) => c.named.name);
+  // Once per name, though the second turn runs on the same server.
+  expect(names).toEqual([
+    "Plan the tracks (Relay)",
+    "Plan the stations (Relay)",
+  ]);
+});
+
 it("continues in a new worktree with a copy of the folder's edits when the toggle is on", async () => {
   await writeFile(join(repo, "cache.ts"), "guard fixed in the terminal\n");
   await writeClaudeSession(
