@@ -122,6 +122,21 @@ function startThread(
   );
 }
 
+/** The thread a server Relay kept already has, readied for this run. */
+async function keptThread(
+  transport: CodexTransport,
+  kept: CodexThreadStarted,
+  options: AgentOptions,
+) {
+  // A hosted server can predate this Relay build. Enable the tool in its
+  // live process too, without closing the user's saved conversation.
+  if (options.onQuestions)
+    await transport.request("experimentalFeature/enablement/set", {
+      enablement: { send_message_to_user_async: true },
+    });
+  return kept;
+}
+
 /**
  * The thread a run works on: the one its server already has, or one it
  * starts, resumes or forks with this run's settings. `policy` is left out
@@ -136,15 +151,7 @@ export async function openCodexThread(
 ): Promise<CodexThreadStarted> {
   const { job } = options;
   const kept = connection.started;
-  if (kept) {
-    // A hosted server can predate this Relay build. Enable the tool in its
-    // live process too, without closing the user's saved conversation.
-    if (options.onQuestions)
-      await transport.request("experimentalFeature/enablement/set", {
-        enablement: { send_message_to_user_async: true },
-      });
-    return kept;
-  }
+  if (kept) return keptThread(transport, kept, options);
   await transport.request("initialize", {
     clientInfo: {
       name: "relay",
