@@ -208,6 +208,8 @@ export interface ProjectChatApi {
     branch?: string,
     links?: LinkedFolder[],
   ): Promise<ContinuedSession>;
+  /** Opens the thread's Codex conversation in VS Code's Codex panel. */
+  openThreadInVsCode(id: string): Promise<void>;
   /** Names the thread again from the whole conversation; replaces a name you typed too. */
   regenerateProjectChatTitle(id: string): Promise<ChatSummary>;
   projectCommands(

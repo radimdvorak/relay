@@ -5,6 +5,7 @@ import { callFrom, type AppWindow } from "../app/window";
 import { accountHandlers } from "./account";
 import { colabHandlers } from "./colab";
 import { openCodeHandlers } from "./opencode";
+import { agentAppHandlers } from "./agent-apps";
 import { agentModelHandlers } from "./agent-models";
 import { agentToolHandlers } from "./agent-tools";
 import { accountHandlers as agentAccountHandlers } from "./accounts";
@@ -66,6 +67,7 @@ export function createDispatch(
     openCodeHandlers(),
     agentAccountHandlers(ctx),
     agentModelHandlers(ctx),
+    agentAppHandlers(ctx),
     agentToolHandlers(ctx),
     reviewHandlers(ctx),
     reviewCheckoutHandlers(ctx),

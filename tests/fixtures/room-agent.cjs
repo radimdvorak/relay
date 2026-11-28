@@ -633,6 +633,9 @@ if (args.includes("--permission-prompt-tool")) {
     else if (m.method === "experimentalFeature/enablement/set") {
       record({ features: m.params.enablement });
       send({ id: m.id, result: {} });
+    } else if (m.method === "thread/name/set") {
+      record({ provider: "codex", named: m.params });
+      send({ id: m.id, result: {} });
     }
     // Codex 0.160 reads a thread's goal; these threads set none.
     else if (m.method === "thread/goal/get")

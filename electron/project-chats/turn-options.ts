@@ -100,6 +100,7 @@ export async function turnOptions(
       key: t.sessionKey,
       id: sessionId,
       fork: t.fork?.point,
+      ...(copiesOutsideSession(t) ? { copyName: `${chat.title} (Relay)` } : {}),
       onPoint: (at: string) => {
         t.point = at;
       },
@@ -110,6 +111,12 @@ export async function turnOptions(
       onUnprompted: () => host.unprompted(chat, root, t.provider, t.replyTo),
     },
   };
+}
+
+/** The turn forks a session from a terminal, the agent's app or VS Code into this thread. */
+function copiesOutsideSession({ chat, fork, replyTo }: TurnState) {
+  const forkedFromOutside = chat.fromTerminal?.how === "forked";
+  return !!fork && forkedFromOutside && !replyTo;
 }
 
 /** Images and audio clips this turn's user message carries to the agent. */

@@ -374,7 +374,7 @@ it("forks Codex sessions at their last finished turn, whether or not one looks o
   expect(prompts[1]).toContain("where it is still open");
 });
 
-it("leaves a thread's own copy of a VS Code Codex chat out of the list", async () => {
+it("names a thread's copy of a VS Code Codex chat and leaves it out of the list", async () => {
   const home = join(root, "codex-home");
   const vscode = { originator: "codex_vscode", ago: HOUR };
   await writeCodexSession(home, repo, "codex-vscode-01", turns, vscode);
@@ -388,9 +388,39 @@ it("leaves a thread's own copy of a VS Code Codex chat out of the list", async (
   // Codex keeps a fork's origin, so the copy looks like VS Code's own chat.
   await writeCodexSession(home, repo, copy!, turns, vscode);
 
+  const named = (await calls()).filter((c) => c.named);
+  expect(named.map((c) => c.named)).toEqual([
+    { threadId: copy, name: `${summary.title} (Relay)` },
+  ]);
+
   const rows = await chats.terminalSessions(projectId);
   expect(rows.map((row) => row.id)).toEqual(["codex-vscode-01"]);
   expect(rows[0]).toMatchObject({ vscode: true, chatId: summary.id });
+});
+
+it("lets go of a thread's Codex copy for VS Code and resumes it on the next turn", async () => {
+  const home = join(root, "codex-home");
+  await writeCodexSession(home, repo, "codex-vscode-02", turns, {
+    originator: "codex_vscode",
+    ago: HOUR,
+  });
+  const { chat: summary } = await chats.continueTerminalSession(projectId, {
+    provider: "codex",
+    session: "codex-vscode-02",
+  });
+  await expect(
+    chats.sessionControls.handOverCodex(summary.id),
+  ).rejects.toThrow("Codex hasn't answered");
+  await sendAndSettle(summary.id, "codex");
+  await sendAndSettle(summary.id, "codex");
+  const kept = (await calls()).filter((c) => c.thread).length;
+
+  const copy = (await chats.get(summary.id)).sessions?.codex?.thread;
+  expect(await chats.sessionControls.handOverCodex(summary.id)).toBe(copy);
+  await sendAndSettle(summary.id, "codex");
+  const threads = (await calls()).filter((c) => c.thread);
+  expect(threads.slice(kept).map((c) => c.method)).toEqual(["thread/resume"]);
+  expect(threads.at(-1).thread.threadId).toBe(copy);
 });
 
 it("continues in a new worktree with a copy of the folder's edits when the toggle is on", async () => {
