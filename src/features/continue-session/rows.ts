@@ -4,9 +4,11 @@ import { errorMessage } from "../../../shared/error-message";
 import {
   continuesAsCopy,
   terminalAgents,
+  vsCodeCodexChat,
   type TerminalSession,
 } from "../../../shared/terminal-sessions";
 import { timeAgo } from "../../lib/relative-date";
+import type { ChatWay } from "./chat-way";
 
 const when = (updated: number) =>
   Date.now() - updated < 60_000
@@ -14,22 +16,43 @@ const when = (updated: number) =>
     : timeAgo(new Date(updated).toISOString());
 
 /** The muted note on where a session came from, when it isn't already in Relay. */
-function from(session: TerminalSession) {
+function from(session: TerminalSession, way: ChatWay) {
   if (session.app)
     return `from the ${agentName(session.provider)} app, continues as a copy`;
+  if (vsCodeCodexChat(session) && way === "original")
+    return "from VS Code, continues the chat itself";
   if (session.vscode) return "from VS Code, continues as a copy";
   if (session.live) return "open in a terminal, continues as a copy";
   return continuesAsCopy(session) ? "continues as a copy" : undefined;
 }
 
-/** The muted line under a session's title. */
-export function sessionDetail(session: TerminalSession) {
+/** What a session already in Relay goes on as; picking it opens that thread. */
+function inRelay(session: TerminalSession) {
+  if (session.chatCopies) return "in Relay as a copy";
+  // A VS Code chat could be either, so it says which.
+  if (vsCodeCodexChat(session)) return "in Relay as the chat itself";
+  return "in Relay";
+}
+
+/**
+ * Whether picking the session opens its thread in Relay. A VS Code Codex chat
+ * Relay only has a copy of starts a thread of its own when Settings ask
+ * /resume to carry on the chat itself.
+ */
+function opensItsThread(session: TerminalSession, way: ChatWay) {
+  if (!session.chatId) return false;
+  const carriesOnTheChatItself = vsCodeCodexChat(session) && way === "original";
+  return !(session.chatCopies && carriesOnTheChatItself);
+}
+
+/** The muted line under a session's title; `way` is how a VS Code Codex chat goes on. */
+export function sessionDetail(session: TerminalSession, way: ChatWay = "copy") {
   return [
     agentName(session.provider),
     when(session.updated),
     `${session.turns} ${session.turns === 1 ? "turn" : "turns"}`,
     session.accountLabel,
-    session.chatId ? "in Relay" : from(session),
+    opensItsThread(session, way) ? inRelay(session) : from(session, way),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -90,9 +113,10 @@ export function listingOptions(
   query: string,
   where: string,
   projectName: string,
+  way: ChatWay = "copy",
 ): CommandOption[] {
   if (lookup.sessions)
-    return sessionOptions(lookup.sessions, query, where, projectName);
+    return sessionOptions(lookup.sessions, query, where, projectName, way);
   if (lookup.error)
     return [
       notice(FAILED, "Couldn't look for sessions", errorMessage(lookup.error)),
@@ -107,20 +131,32 @@ function source(session: TerminalSession) {
   return "Terminal";
 }
 
+/** A session's row; a VS Code Codex chat goes on the way Settings set. */
+function sessionRow(
+  session: TerminalSession,
+  where: string,
+  way: ChatWay,
+): CommandOption {
+  return {
+    value: sessionKey(session),
+    label: session.title,
+    description: where + sessionDetail(session, way),
+    source: source(session),
+    terminal: true,
+  };
+}
+
 /** The `/resume` menu's rows for the sessions matching `query`; `where` leads each one's detail. */
 export function sessionOptions(
   sessions: TerminalSession[],
   query: string,
   where: string,
   projectName: string,
+  way: ChatWay = "copy",
 ): CommandOption[] {
-  const found = matchingSessions(sessions, query).map((s) => ({
-    value: sessionKey(s),
-    label: s.title,
-    description: where + sessionDetail(s),
-    source: source(s),
-    terminal: true,
-  }));
+  const found = matchingSessions(sessions, query).map((s) =>
+    sessionRow(s, where, way),
+  );
   if (found.length || query) return found;
   return [
     notice(

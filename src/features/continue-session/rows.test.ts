@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TerminalSession } from "../../../shared/terminal-sessions";
-import { matchingSessions, sessionDetail } from "./rows";
+import { matchingSessions, sessionDetail, sessionOptions } from "./rows";
 
 const NOW = Date.parse("2026-10-06T12:00:00Z");
 
@@ -45,6 +45,9 @@ it("says the agent, when, how long, and what picking it will do", () => {
   expect(sessionDetail(session({ live: true, chatId: "c1" }))).toBe(
     "Claude · 2h ago · 14 turns · in Relay",
   );
+  expect(sessionDetail(session({ chatId: "c1", chatCopies: true }))).toBe(
+    "Claude · 2h ago · 14 turns · in Relay as a copy",
+  );
 });
 
 it("matches typed words against the title, the agent and where it ran", () => {
@@ -66,4 +69,52 @@ it("matches typed words against the title, the agent and where it ran", () => {
   expect(ids("terminal docs")).toEqual(["s2"]);
   expect(ids("  CACHE  ")).toEqual(["s1"]);
   expect(ids("")).toHaveLength(4);
+});
+
+it("offers a VS Code Codex chat only the way Settings set", () => {
+  const rows = (chats: TerminalSession[], way: "copy" | "original") =>
+    sessionOptions(chats, "", "", "Relay", way).map((r) => [
+      r.value,
+      r.description,
+    ]);
+  const chat = session({ id: "c1", provider: "codex", vscode: true });
+  expect(rows([chat], "copy")).toEqual([
+    [
+      "codex:c1",
+      "Codex · 2h ago · 14 turns · from VS Code, continues as a copy",
+    ],
+  ]);
+  expect(rows([chat], "original")).toEqual([
+    [
+      "codex:c1",
+      "Codex · 2h ago · 14 turns · from VS Code, continues the chat itself",
+    ],
+  ]);
+  // Only a copy in Relay: open it, or carry on the chat itself in a new thread.
+  const copied = session({
+    id: "c3",
+    provider: "codex",
+    vscode: true,
+    chatId: "t2",
+    chatCopies: true,
+  });
+  expect(rows([copied], "copy")).toEqual([
+    ["codex:c3", "Codex · 2h ago · 14 turns · in Relay as a copy"],
+  ]);
+  expect(rows([copied], "original")).toEqual([
+    [
+      "codex:c3",
+      "Codex · 2h ago · 14 turns · from VS Code, continues the chat itself",
+    ],
+  ]);
+  // The chat itself in Relay already opens its thread either way.
+  const itself = session({
+    id: "c2",
+    provider: "codex",
+    vscode: true,
+    chatId: "t1",
+  });
+  expect(rows([itself], "copy")).toEqual([
+    ["codex:c2", "Codex · 2h ago · 14 turns · in Relay as the chat itself"],
+  ]);
 });

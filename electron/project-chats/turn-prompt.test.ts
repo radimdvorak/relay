@@ -197,3 +197,28 @@ it("neutralizes Antigravity's commands in quoted history, notes and PR code, lea
   expect(codex.prompt).toContain("/goal");
   expect(codex.prompt).not.toContain("\u2060");
 });
+
+it("sends a VS Code chat's request alone once nothing comes with it", () => {
+  const input = setup([message("m1", "Earlier")]);
+  input.session = { thread: "original", through: "m1" };
+  const vscode = {
+    ...input.chat.fromTerminal!,
+    how: "resumed" as const,
+    vscode: true as const,
+  };
+  input.chat.fromTerminal = vscode;
+  expect(turnPrompt(input).prompt).toBe("Summarize all my requirements");
+  // What Relay adds to it, here the file open beside it, sets it apart again.
+  const viewing = {
+    ...input,
+    input: { ...input.input, viewing: "src/app.ts" },
+  };
+  expect(turnPrompt(viewing).prompt).toMatch(
+    /^My request: Summarize all my requirements\n/,
+  );
+  // Other threads keep the label.
+  input.chat.fromTerminal = { ...vscode, vscode: undefined };
+  expect(turnPrompt(input).prompt).toBe(
+    "My request: Summarize all my requirements",
+  );
+});

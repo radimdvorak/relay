@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { branchNameProblem } from "../../shared/branch-names";
 import type {
-  ChatSummary,
   ChatWorkspace,
   ContinuedSession,
   ProjectChat,
@@ -10,6 +9,7 @@ import type {
 import {
   continuesAsCopy,
   sessionOrigin,
+  vsCodeCodexChat,
   type TerminalSession,
   type TerminalSessionPick,
 } from "../../shared/terminal-sessions";
@@ -18,6 +18,10 @@ import type { TerminalSessions } from "../terminal-sessions";
 import type { ChatCore } from "./core";
 import { chatSummary } from "./chat-summaries";
 import type { ThreadWorktrees } from "./worktrees";
+import {
+  catchUpFromVsCode,
+  catchUpFromVsCodeHeld,
+} from "./vscode-catch-up";
 
 const TITLE_LIMIT = 120;
 
@@ -37,7 +41,7 @@ export function threadTitle(title: string) {
  */
 export class TerminalContinue {
   /** Sessions being brought over; a second pick waits for the first's thread. */
-  private continuing = new Map<string, Promise<ChatSummary>>();
+  private continuing = new Map<string, Promise<ContinuedSession>>();
 
   constructor(
     private core: ChatCore,
@@ -57,10 +61,12 @@ export class TerminalContinue {
         !(session.provider === "codex" && ownSessions.has(session.id)),
     );
     return others.map(({ path, storage, ...session }) => {
-      const chatId = this.continuedBy(projectId, session)?.id;
+      const thread = this.continuedBy(projectId, session);
+      const copies = !!thread && thread.fromTerminal?.how !== "resumed";
       return {
         ...session,
-        ...(chatId ? { chatId } : {}),
+        ...(thread ? { chatId: thread.id } : {}),
+        ...(copies ? { chatCopies: true as const } : {}),
         ...((counts.get(session.provider) ?? 0) > 1
           ? { accountLabel: accountLabel(session.provider, session.account) }
           : {}),
@@ -81,13 +87,16 @@ export class TerminalContinue {
     links?: LinkedFolder[],
     sourceRoot?: string,
   ): Promise<ContinuedSession> {
-    const key = `${projectId}:${pick.provider}:${pick.session}`;
+    const wantsOriginal =
+      sourceRoot === undefined && !!pick.original && pick.provider === "codex";
+    const key = `${projectId}:${pick.provider}:${pick.session}:${wantsOriginal}`;
     const making = this.continuing.get(key);
-    if (making) return { chat: await making, created: false };
-    const already = this.continuedBy(projectId, {
-      provider: pick.provider,
-      id: pick.session,
-    });
+    if (making) return { chat: (await making).chat, created: false };
+    const session = { provider: pick.provider, id: pick.session };
+    // A thread working in a copy doesn't carry on the chat itself.
+    const already = wantsOriginal
+      ? this.continuesItself(projectId, session)
+      : this.continuedBy(projectId, session);
     if (already) return { chat: already, created: false };
     const made = this.make(
       projectId,
@@ -99,7 +108,7 @@ export class TerminalContinue {
     );
     this.continuing.set(key, made);
     try {
-      return { chat: await made, created: true };
+      return await made;
     } finally {
       this.continuing.delete(key);
     }
@@ -148,27 +157,68 @@ export class TerminalContinue {
     branch?: string,
     links?: LinkedFolder[],
     sourceRoot?: string,
-  ) {
+  ): Promise<ContinuedSession> {
     const named = await this.worktreeBranch(projectId, workspace, branch);
     const root = await this.core.projects.root(projectId);
     const session = await this.sessions.find(sourceRoot ?? root, pick);
     if (!session)
       throw new Error("That session is no longer in this project's folder.");
+    const importing = sourceRoot !== undefined;
+    const original = !importing && !!pick.original && vsCodeCodexChat(session);
+    // Only a VS Code Codex chat can open beside an existing copy; anything else reuses it.
+    if (!original) {
+      const existing = this.continuedBy(projectId, session);
+      if (existing) return { chat: existing, created: false };
+    }
     const { messages, cut: lastCut } = await this.sessions.history(session);
     // An import belongs to Relay, including an unfinished tail. Native forks
     // can retain a dependency on source rollouts that the other app removes.
-    const importing = sourceRoot !== undefined;
     const cut = importing ? undefined : lastCut;
     // In a copy, the thread's history ends where the copy is cut, after an
     // answer whose turn finished. Without one, the conversation goes to the
     // agent as text instead.
-    const copy = sourceRoot !== undefined || continuesAsCopy(session);
+    const copy = importing || (!original && continuesAsCopy(session));
     const kept =
       copy && cut
         ? messages.slice(0, messages.findIndex((m) => m.id === cut.message) + 1)
         : messages;
     const last = kept.at(-1);
     if (!last) throw new Error("That session has no conversation to continue.");
+    const chat = this.buildChat(
+      projectId,
+      root,
+      session,
+      kept,
+      last,
+      { importing, copy, cut, links, sourceRoot },
+    );
+    if (workspace === "worktree")
+      await this.attachWorktree(chat, root, named, session.provider);
+    // Stored only once whole, so no one sees it half made.
+    await this.core.storage.add(chat);
+    return { chat: chatSummary(chat), created: true };
+  }
+
+  private buildChat(
+    projectId: string,
+    root: string,
+    session: Omit<TerminalSession, "turns">,
+    kept: ProjectChat["messages"],
+    last: ProjectChat["messages"][number],
+    {
+      importing,
+      copy,
+      cut,
+      links,
+      sourceRoot,
+    }: {
+      importing: boolean;
+      copy: boolean;
+      cut?: { message: string; point: { thread: string; at: string } };
+      links?: LinkedFolder[];
+      sourceRoot?: string;
+    },
+  ): ProjectChat {
     const now = Date.now();
     const updated = importing
       ? Math.max(session.updated, last.created, last.ended ?? 0)
@@ -212,11 +262,7 @@ export class TerminalContinue {
       last.forkPoint = cut.point;
       chat.forkedAt = last.id;
     }
-    if (workspace === "worktree")
-      await this.attachWorktree(chat, root, named, session.provider);
-    // Stored only once whole, so no one sees it half made.
-    await this.core.storage.add(chat);
-    return chatSummary(chat);
+    return chat;
   }
 
   /** The thread continuing the session; an archived one too, which may come back. */
@@ -242,21 +288,55 @@ export class TerminalContinue {
       const replies = Object.values(chat?.replySessions ?? {});
       for (const sessions of [chat?.sessions, ...replies]) {
         const id = sessions?.codex?.thread;
-        if (id) ids.add(id);
+        // A thread carrying on the chat itself still lists it, as in Relay.
+        const continuedChat = id === chat?.fromTerminal?.session;
+        if (id && !continuedChat) ids.add(id);
       }
     }
     return ids;
   }
 
-  private continuedBy(
+  /** See catchUpFromVsCode. */
+  catchUpFromVsCode(id: string) {
+    return catchUpFromVsCode(this.core, this.sessions, id);
+  }
+
+  /** See catchUpFromVsCodeHeld. */
+  catchUpFromVsCodeHeld(id: string) {
+    return catchUpFromVsCodeHeld(this.core, this.sessions, id);
+  }
+
+  /** The threads carrying on the session, archived or not. */
+  private threadsOf(
     projectId: string,
     session: { provider: string; id: string },
   ) {
-    return (this.core.store.get().chats ?? []).find(
+    return (this.core.store.get().chats ?? []).filter(
       (c) =>
         c.projectId === projectId &&
         c.fromTerminal?.provider === session.provider &&
         c.fromTerminal.session === session.id,
+    );
+  }
+
+  /** The thread carrying on the session itself, rather than a copy of it. */
+  private continuesItself(
+    projectId: string,
+    session: { provider: string; id: string },
+  ) {
+    return this.threadsOf(projectId, session).find(
+      (c) => c.fromTerminal?.how === "resumed",
+    );
+  }
+
+  /** The thread a pick of the session opens: the one carrying on the session itself, else any. */
+  private continuedBy(
+    projectId: string,
+    session: { provider: string; id: string },
+  ) {
+    return (
+      this.continuesItself(projectId, session) ??
+      this.threadsOf(projectId, session)[0]
     );
   }
 }

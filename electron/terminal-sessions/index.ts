@@ -167,6 +167,18 @@ export class TerminalSessions {
     return discoverSessionFolders(await this.homes(), provider);
   }
 
+  /**
+   * A Codex thread's file, by its id: among the last month's sessions first,
+   * then all of them, where an older chat carried on lives.
+   */
+  async codexThreadFile(id: string) {
+    const only = { provider: "codex" as const, session: id };
+    const [recent] = await this.files(new Set(), only);
+    if (recent) return recent.path;
+    const [older] = await this.files(new Set(), only, true);
+    return older?.path;
+  }
+
   /** A listed session found again by its id, as it stands now; never by a path from the page. */
   async find(root: string, pick: TerminalSessionPick) {
     const roots = await projectRoots(root);

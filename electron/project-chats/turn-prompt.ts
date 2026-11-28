@@ -13,7 +13,10 @@ import { agentMention, agentName } from "../../shared/agents";
 import { nextFindingNumber } from "../../shared/findings";
 import { latestReview } from "../../shared/deep-review";
 import { inertAntigravityCommands } from "../agents/antigravity";
-import type { FromTerminal } from "../../shared/terminal-sessions";
+import {
+  vsCodeCodexChat,
+  type FromTerminal,
+} from "../../shared/terminal-sessions";
 
 export interface TurnPromptInput {
   chat: ProjectChat;
@@ -58,6 +61,19 @@ function findingsNoteFor(chat: ProjectChat, side: boolean, command: boolean) {
   if (!chat.reviews?.length || side || command) return "";
   const nextFinding = nextFindingNumber(chat.findings);
   return `\n\nIf you discover new confirmed issues, publish only the new findings as a fresh report at the end of your answer in a fenced block tagged relay-findings. Use JSON shaped like {"findings":[{"id":"F${nextFinding}","priority":"P2","title":"Short title","files":[{"path":"src/app.ts","line":42}],"reviewers":[],"check":"How you confirmed it"}],"dropped":[]}. Continue numbering from F${nextFinding}; never reuse earlier IDs or repeat old findings. Relay shows this batch under this answer with its own fix controls. For a normal answer or fix summary with no new findings, omit the block.`;
+}
+
+/**
+ * The request and what Relay adds to it. "My request:" sets the user's
+ * words apart from the rest; alone they need no label, and VS Code shows a
+ * chat Relay carries on as Relay sent it.
+ */
+function promptOf(request: string, additions: string, chat: ProjectChat) {
+  if (!request) return additions.trimStart();
+  const from = chat.fromTerminal;
+  const shownInVsCode = !!from && vsCodeCodexChat(from);
+  const alone = shownInVsCode && !additions.trim();
+  return `${alone ? request : `My request: ${request}`}${additions}`.trimStart();
 }
 
 /**
@@ -231,9 +247,8 @@ export function turnPrompt({
     .filter((part) => part.trim())
     .join("\n\n");
   const reference = `${briefing}${rollbacks}${moved}${setup}${history}${evidence ? selectedCodeNote(evidence) : ""}`;
-  const prompt = command
-    ? question
-    : `${request ? `My request: ${request}` : ""}${framing ? `\n${framing}` : ""}${quoteReference(provider, reference)}${findingsNote}`.trimStart();
+  const additions = `${framing ? `\n${framing}` : ""}${quoteReference(provider, reference)}${findingsNote}`;
+  const prompt = command ? question : promptOf(request, additions, chat);
   return {
     prompt,
     request,

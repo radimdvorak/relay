@@ -12,5 +12,8 @@ export function agentAppHandlers(ctx: ApiContext) {
       const codexThread = await projectChats.sessionControls.handOverCodex(id);
       await shell.openExternal(codexInVsCodeUrl(codexThread));
     }),
+    catchUpFromVsCode: takes([idSchema], (id) =>
+      projectChats.sessionControls.catchUpFromVsCode(id),
+    ),
   };
 }

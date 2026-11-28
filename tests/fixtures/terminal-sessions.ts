@@ -162,6 +162,10 @@ export async function writeCodexSession(
     sessionId = id,
     ago = 0,
     name = "",
+    /** When the first turn began; left out, a fixed morning long ago. */
+    startedAt = Date.parse("2026-10-06T09:00:00Z"),
+    /** Each turn's id; left out, `turn-<n>`. */
+    turnIds = [] as string[],
   } = {},
 ) {
   const now = new Date();
@@ -174,7 +178,7 @@ export async function writeCodexSession(
     pad(now.getDate()),
   );
   await mkdir(dir, { recursive: true });
-  const at = Date.parse("2026-10-06T09:00:00Z");
+  const at = startedAt;
   let n = 0;
   const line = (type: string, payload: Entry) => ({
     timestamp: new Date(at + n++ * 1000).toISOString(),
@@ -196,7 +200,7 @@ export async function writeCodexSession(
     }),
   ];
   turns.forEach(({ prompt, answer, done = true }, i) => {
-    const turn = `turn-${i}`;
+    const turn = turnIds[i] ?? `turn-${i}`;
     const item = (item: Entry) =>
       line("event_msg", { type: "item_completed", turn_id: turn, item });
     lines.push(
