@@ -1,6 +1,17 @@
+import type { ProjectChat } from "../../shared/projects";
 import type { ChatCore } from "./core";
 import { assertHere } from "./handoff";
 import { reloadSessions } from "./session-reload";
+import type { TerminalContinue } from "./terminal-continue";
+
+/**
+ * The Codex conversation VS Code opens for the thread: its own, once Codex
+ * has created one (for an original VS Code chat, that is set on creation; a
+ * copy gets its own after its first answer here).
+ */
+function codexThreadForVsCode(chat: ProjectChat) {
+  return chat.sessions?.codex?.thread;
+}
 
 /**
  * Ends the thread's Codex process, so VS Code's Codex panel can carry on its
@@ -17,17 +28,22 @@ function handOverCodex(core: ChatCore, id: string) {
       );
     const chat = await core.storage.load(id);
     assertHere(chat);
-    const codexThread = chat.sessions?.codex?.thread;
+    const codexThread = codexThreadForVsCode(chat);
     if (!codexThread)
-      throw new Error("Codex hasn't answered in this thread yet.");
+      throw new Error("This thread has no Codex conversation to open.");
     await core.sessions.letGo(id, "codex");
     return codexThread;
   });
 }
 
 /** What a thread's controls do to its agent sessions. */
-export const sessionControls = (core: ChatCore) => ({
+export const sessionControls = (
+  core: ChatCore,
+  terminal: TerminalContinue,
+) => ({
   /** Restarts the thread's agent on its conversation, to load what changed on disk since. */
   reload: (id: string) => reloadSessions(core, id),
   handOverCodex: (id: string) => handOverCodex(core, id),
+  /** Brings in the turns written in VS Code on the thread's Codex conversation. */
+  catchUpFromVsCode: (id: string) => terminal.catchUpFromVsCode(id),
 });

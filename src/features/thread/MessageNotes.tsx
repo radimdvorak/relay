@@ -91,6 +91,9 @@ export function notesUnderMessage(
           },
         ]
       : []),
+    ...(m.writtenIn === "vscode" && m.role === "assistant"
+      ? [{ key: "written-in", text: "Asked and answered in VS Code" }]
+      : []),
     ...(m.id === renamedAfter && chat.worktree
       ? [renamedNote(chat.worktree)]
       : []),

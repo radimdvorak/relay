@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  copyOpensInVsCode,
+  opensInVsCode,
   type FromTerminal,
 } from "../../../shared/terminal-sessions";
 import { agentName } from "../../../shared/agents";
@@ -36,6 +36,8 @@ function origin({ app, vscode, open, provider }: FromTerminal) {
 }
 
 function note(from: FromTerminal) {
+  if (from.how === "resumed" && from.vscode)
+    return "Continues your VS Code chat · VS Code shows the same conversation";
   if (from.how === "resumed") return "Continued from a terminal session";
   const held = origin(from);
   return from.how === "forked"
@@ -44,8 +46,8 @@ function note(from: FromTerminal) {
 }
 
 /**
- * Opens the thread's Codex copy in VS Code. Its chat list shows the copy only
- * after a reload, but a link opens it straight away.
+ * Opens the thread's Codex conversation in VS Code. Its chat list shows a
+ * copy only after a reload, but a link opens it straight away.
  */
 function OpenInVsCode({ chatId }: { chatId: string }) {
   const [failed, setFailed] = useState<string>();
@@ -67,7 +69,7 @@ export function terminalOriginNote(chat: ChatSummary, from: FromTerminal) {
   return {
     text: note(from),
     title: `Brought over from ${agentName(from.provider)} session ${from.session}. Not shown from ${origin(from).from}: thinking, images, subagents' own transcripts, local command output, and each turn's changes.`,
-    ...(copyOpensInVsCode(chat)
+    ...(opensInVsCode(chat)
       ? { action: <OpenInVsCode chatId={chat.id} /> }
       : {}),
   };

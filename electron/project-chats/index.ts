@@ -340,7 +340,7 @@ export class ProjectChats {
       queue: this.queue,
       compactions: this.compactions,
       councils: this.councils,
-    });
+    }, this.terminal);
   }
 
   /**
@@ -782,7 +782,7 @@ export class ProjectChats {
 
   /** What a thread's controls do to its agent sessions. */
   get sessionControls() {
-    return sessionControls(this.core);
+    return sessionControls(this.core, this.terminal);
   }
 
   /**

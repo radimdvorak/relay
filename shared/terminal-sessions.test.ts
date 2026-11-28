@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { copyOpensInVsCode, type FromTerminal } from "./terminal-sessions";
+import { opensInVsCode, type FromTerminal } from "./terminal-sessions";
 
 const from = (over: Partial<FromTerminal>): FromTerminal => ({
   provider: "codex",
@@ -11,21 +11,23 @@ const from = (over: Partial<FromTerminal>): FromTerminal => ({
   ...over,
 });
 
-it("offers VS Code a Codex copy of its own chat once Codex has a session", () => {
+it("offers VS Code the conversation of a thread that carries on a VS Code Codex chat", () => {
+  expect(opensInVsCode({ fromTerminal: from({}) })).toBe(false);
   expect(
-    copyOpensInVsCode({ fromTerminal: from({}), hasCodexSession: true }),
+    opensInVsCode({ fromTerminal: from({}), hasCodexSession: true }),
   ).toBe(true);
-  expect(copyOpensInVsCode({ fromTerminal: from({}) })).toBe(false);
+  expect(opensInVsCode({ fromTerminal: from({ how: "resumed" }) })).toBe(true);
   expect(
-    copyOpensInVsCode({
+    opensInVsCode({
       fromTerminal: from({ vscode: undefined }),
       hasCodexSession: true,
     }),
   ).toBe(false);
   expect(
-    copyOpensInVsCode({
+    opensInVsCode({
       fromTerminal: from({ provider: "claude" }),
       hasCodexSession: true,
     }),
   ).toBe(false);
+  expect(opensInVsCode({})).toBe(false);
 });

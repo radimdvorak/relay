@@ -97,6 +97,7 @@ async function sendAndSettle(id: string, provider: "claude" | "codex") {
     const { messages } = await chats.get(id);
     expect(messages).toHaveLength(before + 2);
     expect(messages.at(-1)?.status).toBe("complete");
+    expect((await chats.status(id))?.status).toBe("done");
   });
 }
 
@@ -395,7 +396,11 @@ it("names a thread's copy of a VS Code Codex chat and leaves it out of the list"
 
   const rows = await chats.terminalSessions(projectId);
   expect(rows.map((row) => row.id)).toEqual(["codex-vscode-01"]);
-  expect(rows[0]).toMatchObject({ vscode: true, chatId: summary.id });
+  expect(rows[0]).toMatchObject({
+    vscode: true,
+    chatId: summary.id,
+    chatCopies: true,
+  });
 });
 
 it("lets go of a thread's Codex copy for VS Code and resumes it on the next turn", async () => {
@@ -408,9 +413,10 @@ it("lets go of a thread's Codex copy for VS Code and resumes it on the next turn
     provider: "codex",
     session: "codex-vscode-02",
   });
-  await expect(
-    chats.sessionControls.handOverCodex(summary.id),
-  ).rejects.toThrow("Codex hasn't answered");
+  // Before Codex answers here there is no copy yet: never open the original chat.
+  await expect(chats.sessionControls.handOverCodex(summary.id)).rejects.toThrow(
+    "This thread has no Codex conversation to open.",
+  );
   await sendAndSettle(summary.id, "codex");
   await sendAndSettle(summary.id, "codex");
   const kept = (await calls()).filter((c) => c.thread).length;
@@ -421,6 +427,128 @@ it("lets go of a thread's Codex copy for VS Code and resumes it on the next turn
   const threads = (await calls()).filter((c) => c.thread);
   expect(threads.slice(kept).map((c) => c.method)).toEqual(["thread/resume"]);
   expect(threads.at(-1).thread.threadId).toBe(copy);
+});
+
+it("carries on a VS Code Codex chat itself when asked, and keeps listing it", async () => {
+  const home = join(root, "codex-home");
+  await writeCodexSession(home, repo, "codex-vscode-03", turns, {
+    originator: "codex_vscode",
+    ago: HOUR,
+  });
+  const { chat: summary } = await chats.continueTerminalSession(projectId, {
+    provider: "codex",
+    session: "codex-vscode-03",
+    original: true,
+  });
+  const chat = await chats.get(summary.id);
+  expect(chat.fromTerminal).toMatchObject({ how: "resumed", vscode: true });
+  expect(chat.sessions?.codex?.thread).toBe("codex-vscode-03");
+
+  await sendAndSettle(summary.id, "codex");
+  await sendAndSettle(summary.id, "codex");
+  // Relay lets go of the chat after each turn, so VS Code may write to it:
+  // every turn here opens it again.
+  const threads = (await calls()).filter((c) => c.thread);
+  expect(threads.map((c) => c.method)).toEqual([
+    "thread/resume",
+    "thread/resume",
+  ]);
+  expect(threads[0].thread.threadId).toBe("codex-vscode-03");
+  // The chat keeps its own name in VS Code.
+  expect((await calls()).filter((c) => c.named)).toEqual([]);
+
+  const rows = await chats.terminalSessions(projectId);
+  expect(rows).toMatchObject([{ id: "codex-vscode-03", chatId: summary.id }]);
+  expect(rows[0]?.chatCopies).toBeUndefined();
+});
+
+it("copies a session other than a VS Code Codex chat even when asked for the original", async () => {
+  const home = join(root, "codex-home");
+  await writeCodexSession(home, repo, "codex-tui-01", turns, { ago: HOUR });
+  const pick = {
+    provider: "codex" as const,
+    session: "codex-tui-01",
+    original: true as const,
+  };
+  const { chat: summary, created } = await chats.continueTerminalSession(
+    projectId,
+    pick,
+  );
+  expect(created).toBe(true);
+  expect((await chats.get(summary.id)).fromTerminal?.how).toBe("forked");
+  // Re-picking the same session reopens that copy instead of duplicating it.
+  expect(await chats.continueTerminalSession(projectId, pick)).toMatchObject({
+    chat: { id: summary.id },
+    created: false,
+  });
+});
+
+it("brings in the turns written in VS Code on a thread's Codex copy, once", async () => {
+  const home = join(root, "codex-home");
+  const vscode = { originator: "codex_vscode", ago: HOUR };
+  await writeCodexSession(home, repo, "codex-vscode-05", turns, vscode);
+  const { chat: summary } = await chats.continueTerminalSession(projectId, {
+    provider: "codex",
+    session: "codex-vscode-05",
+  });
+  await sendAndSettle(summary.id, "codex");
+  const before = await chats.get(summary.id);
+  const copy = before.sessions!.codex!.thread!;
+  const relayTurn = before.messages.at(-1)!.agentTurn;
+  expect(relayTurn).toBeTruthy();
+  // The copy's file: the chat's own first turn, copied there when Codex made
+  // the copy, as Codex does for older chats; Relay's turn; then one asked in
+  // VS Code.
+  await writeCodexSession(
+    home,
+    repo,
+    copy,
+    [
+      { prompt: "TERMINAL first", answer: "First answer" },
+      { prompt: "RELAY next", answer: "Relay's own answer" },
+      { prompt: "VS CODE question", answer: "VS CODE answer" },
+    ],
+    {
+      ...vscode,
+      startedAt: Date.now() + 1000,
+      turnIds: ["turn-0", relayTurn!, "vs-1"],
+    },
+  );
+
+  expect(await chats.sessionControls.catchUpFromVsCode(summary.id)).toBe(2);
+  const after = await chats.get(summary.id);
+  const added = after.messages.slice(before.messages.length);
+  expect(added.map((m) => [m.role, m.body, m.writtenIn])).toEqual([
+    ["user", "VS CODE question", "vscode"],
+    ["assistant", "VS CODE answer", "vscode"],
+  ]);
+  // Codex wrote them, so it isn't sent them again.
+  expect(after.sessions?.codex?.through).toBe(added.at(-1)!.id);
+  expect(await chats.sessionControls.catchUpFromVsCode(summary.id)).toBe(0);
+});
+
+it("carries on a VS Code Codex chat itself beside a thread that copied it", async () => {
+  const home = join(root, "codex-home");
+  await writeCodexSession(home, repo, "codex-vscode-06", turns, {
+    originator: "codex_vscode",
+    ago: HOUR,
+  });
+  const pick = { provider: "codex" as const, session: "codex-vscode-06" };
+  const { chat: copy } = await chats.continueTerminalSession(projectId, pick);
+  const { chat: itself, created } = await chats.continueTerminalSession(
+    projectId,
+    { ...pick, original: true },
+  );
+  expect(created).toBe(true);
+  expect(itself.id).not.toBe(copy.id);
+  expect((await chats.get(itself.id)).fromTerminal?.how).toBe("resumed");
+  // From now on the session opens the thread carrying it on itself.
+  const [row] = await chats.terminalSessions(projectId);
+  expect(row).toMatchObject({ id: "codex-vscode-06", chatId: itself.id });
+  expect(row?.chatCopies).toBeUndefined();
+  expect((await chats.continueTerminalSession(projectId, pick)).chat.id).toBe(
+    itself.id,
+  );
 });
 
 it("continues in a new worktree with a copy of the folder's edits when the toggle is on", async () => {

@@ -33,6 +33,8 @@ export interface TerminalSession {
   vscode?: true;
   /** The thread that already continues it. */
   chatId?: string;
+  /** That thread works in a copy of the session, not the session itself. */
+  chatCopies?: true;
 }
 
 /**
@@ -53,17 +55,23 @@ export const continuesAsCopy = (
 export const codexInVsCodeUrl = (threadId: string) =>
   `vscode://openai.chatgpt/local/${encodeURIComponent(threadId)}`;
 
+/** A Codex chat from VS Code, which Relay can carry on itself as well as copy. */
+export const vsCodeCodexChat = (
+  session: Pick<TerminalSession, "provider" | "vscode">,
+) => session.provider === "codex" && !!session.vscode;
+
 /**
- * Whether VS Code can open the thread's own Codex copy: it carries on a VS
- * Code Codex chat, and Codex has created the copy's own session.
+ * Whether VS Code can open the thread's Codex conversation: it carries on a
+ * VS Code Codex chat and already has a Codex session of its own (the original
+ * chat itself, or a copy once Codex has answered here).
  */
-export function copyOpensInVsCode(thread: {
+export function opensInVsCode(thread: {
   fromTerminal?: FromTerminal;
   hasCodexSession?: true;
 }) {
-  const fromVsCodeCodex =
-    thread.fromTerminal?.provider === "codex" && !!thread.fromTerminal.vscode;
-  return fromVsCodeCodex && !!thread.hasCodexSession;
+  const from = thread.fromTerminal;
+  if (!from || !vsCodeCodexChat(from)) return false;
+  return from.how === "resumed" || !!thread.hasCodexSession;
 }
 
 /** A session's app or editor markers, for a list row or a thread's record. */
@@ -76,6 +84,11 @@ export const terminalSessionPickSchema = z
   .object({
     provider: z.enum(terminalAgents),
     session: z.string().regex(/^[A-Za-z0-9-]{8,80}$/),
+    /**
+     * Carry on a Codex chat from VS Code itself rather than a copy of it.
+     * Codex lets one program at a time write to it, so the two can't clash.
+     */
+    original: z.literal(true).optional(),
   })
   .strict();
 export type TerminalSessionPick = z.infer<typeof terminalSessionPickSchema>;

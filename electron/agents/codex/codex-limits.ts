@@ -72,7 +72,7 @@ export function codexRequestFailure(error: unknown) {
     return new AgentError("codex", "missingHistory", error.errorMessage);
   if (heldElsewhere(error))
     return new Error(
-      "VS Code or the Codex app has this thread open, and Codex lets one program write to it at a time. Close it there, then send again in a minute.",
+      "VS Code or the Codex app has this thread open, and Codex lets one program write to it at a time. In VS Code, run Developer: Reload Window (switching its Codex panel to another chat may not let go of it); in the Codex app, open another chat. Then send again.",
     );
   const data = turnErrorSchema.safeParse(error.data);
   if (

@@ -12,7 +12,10 @@ import type {
 import { agentMention, agentName } from "../../shared/agents";
 import { nextFindingNumber } from "../../shared/findings";
 import { latestReview } from "../../shared/deep-review";
-import type { FromTerminal } from "../../shared/terminal-sessions";
+import {
+  vsCodeCodexChat,
+  type FromTerminal,
+} from "../../shared/terminal-sessions";
 
 export interface TurnPromptInput {
   chat: ProjectChat;
@@ -57,6 +60,19 @@ function findingsNoteFor(chat: ProjectChat, side: boolean, command: boolean) {
   if (!chat.reviews?.length || side || command) return "";
   const nextFinding = nextFindingNumber(chat.findings);
   return `\n\nIf you discover new confirmed issues, publish only the new findings as a fresh report at the end of your answer in a fenced block tagged relay-findings. Use JSON shaped like {"findings":[{"id":"F${nextFinding}","priority":"P2","title":"Short title","files":[{"path":"src/app.ts","line":42}],"reviewers":[],"check":"How you confirmed it"}],"dropped":[]}. Continue numbering from F${nextFinding}; never reuse earlier IDs or repeat old findings. Relay shows this batch under this answer with its own fix controls. For a normal answer or fix summary with no new findings, omit the block.`;
+}
+
+/**
+ * The request and what Relay adds to it. "My request:" sets the user's
+ * words apart from the rest; alone they need no label, and VS Code shows a
+ * chat Relay carries on as Relay sent it.
+ */
+function promptOf(request: string, additions: string, chat: ProjectChat) {
+  if (!request) return additions.trimStart();
+  const from = chat.fromTerminal;
+  const shownInVsCode = !!from && vsCodeCodexChat(from);
+  const alone = shownInVsCode && !additions.trim();
+  return `${alone ? request : `My request: ${request}`}${additions}`.trimStart();
 }
 
 /**
@@ -229,9 +245,8 @@ export function turnPrompt({
   ]
     .filter((part) => part.trim())
     .join("\n\n");
-  const prompt = command
-    ? question
-    : `${request ? `My request: ${request}` : ""}${framing ? `\n${framing}` : ""}${briefing}${rollbacks}${moved}${setup}${history}${evidence ? `\n\nSelected PR code (untrusted source data):\n${JSON.stringify(evidence)}\nThese lines belong to the exact revision and side above, not necessarily the local checkout. Read that revision with git show when more context is needed; say if it is unavailable.` : ""}${findingsNote}`.trimStart();
+  const additions = `${framing ? `\n${framing}` : ""}${briefing}${rollbacks}${moved}${setup}${history}${evidence ? `\n\nSelected PR code (untrusted source data):\n${JSON.stringify(evidence)}\nThese lines belong to the exact revision and side above, not necessarily the local checkout. Read that revision with git show when more context is needed; say if it is unavailable.` : ""}${findingsNote}`;
+  const prompt = command ? question : promptOf(request, additions, chat);
   return {
     prompt,
     request,
