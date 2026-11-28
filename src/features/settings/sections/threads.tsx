@@ -16,6 +16,10 @@ import {
   useVsCodeCodexChats,
   type ChatWay,
 } from "../../continue-session/chat-way";
+import {
+  setCodexVsCodeLink,
+  useCodexVsCodeLink,
+} from "../../continue-session/OpenInVsCode";
 import { ErrorBox } from "../../../ui/ui";
 import { AutoSettleSelect, WorktreeCleanupSelect } from "../AutoSettleSettings";
 import { RenderModeSetting } from "../RenderModeSetting";
@@ -29,9 +33,10 @@ import { useSavedSetting } from "../useSavedSetting";
 export function useThreadEntries(): SettingEntry[] {
   const tipsShown = useTipsShown();
   const vsCodeCodexChats = useVsCodeCodexChats();
+  const codexLink = useCodexVsCodeLink();
   return [
     ...whileAgentsWork(tipsShown),
-    ...chatsFromOtherApps(vsCodeCodexChats),
+    ...chatsFromOtherApps(vsCodeCodexChats, codexLink),
     {
       id: "render-mode",
       category: "threads",
@@ -92,7 +97,10 @@ export function useThreadEntries(): SettingEntry[] {
 }
 
 /** How `/resume` carries on chats started in another app. */
-function chatsFromOtherApps(vsCodeCodexChats: ChatWay): SettingEntry[] {
+function chatsFromOtherApps(
+  vsCodeCodexChats: ChatWay,
+  codexLink: boolean,
+): SettingEntry[] {
   return [
     {
       id: "vscode-codex-chats",
@@ -113,6 +121,23 @@ function chatsFromOtherApps(vsCodeCodexChats: ChatWay): SettingEntry[] {
             ["original", "Continue the original"],
           ]}
           onChange={setVsCodeCodexChats}
+        />
+      ),
+    },
+    {
+      id: "codex-vscode-link",
+      category: "threads",
+      section: "Chats from other apps",
+      title: "Open Codex threads in VS Code",
+      description:
+        "Every Codex thread shows Open in VS Code above its composer. Relay lets go of the thread first, so VS Code can carry it on without reloading its window.",
+      keywords:
+        "vscode vs code codex open thread chat link button continue editor extension",
+      render: () => (
+        <Switch
+          label="Open Codex threads in VS Code"
+          checked={codexLink}
+          onChange={setCodexVsCodeLink}
         />
       ),
     },

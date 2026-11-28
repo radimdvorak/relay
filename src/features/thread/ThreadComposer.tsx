@@ -35,6 +35,7 @@ import {
 } from "../composer/ProjectComposer";
 import { sentHistory } from "../composer/prompt-history";
 import { ThreadSubagents } from "./ThreadSubagents";
+import { ThreadVsCodeLink } from "../continue-session/OpenInVsCode";
 import { StartedChip } from "../agent-turn/StartedChip";
 import { ThreadNotice } from "./ThreadNotice";
 import { IconButton } from "../../ui/ui";
@@ -373,6 +374,7 @@ export function ThreadComposer({
           {scopeButtons}
           {notesChip}
           <StartedChip />
+          <ThreadVsCodeLink chat={chat} agent={conversation.agent} />
           {agentBatch.length > 0 && (
             <ThreadSubagents
               chatId={chat?.id}

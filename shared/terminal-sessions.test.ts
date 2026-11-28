@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { opensInVsCode, type FromTerminal } from "./terminal-sessions";
+import {
+  catchesUpFromVsCode,
+  opensInVsCode,
+  type FromTerminal,
+} from "./terminal-sessions";
 
 const from = (over: Partial<FromTerminal>): FromTerminal => ({
   provider: "codex",
@@ -30,4 +34,15 @@ it("offers VS Code the conversation of a thread that carries on a VS Code Codex 
     }),
   ).toBe(false);
   expect(opensInVsCode({})).toBe(false);
+});
+
+it("catches up from VS Code for VS Code chats and Relay threads handed over to VS Code", () => {
+  expect(
+    catchesUpFromVsCode({ openedInVsCode: true, hasCodexSession: true }),
+  ).toBe(true);
+  expect(catchesUpFromVsCode({ openedInVsCode: true })).toBe(false);
+  expect(catchesUpFromVsCode({ hasCodexSession: true })).toBe(false);
+  expect(catchesUpFromVsCode({ fromTerminal: from({ how: "resumed" }) })).toBe(
+    true,
+  );
 });

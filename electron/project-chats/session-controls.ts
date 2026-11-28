@@ -32,6 +32,10 @@ function handOverCodex(core: ChatCore, id: string) {
     if (!codexThread)
       throw new Error("This thread has no Codex conversation to open.");
     await core.sessions.letGo(id, "codex");
+    if (!chat.openedInVsCode) {
+      chat.openedInVsCode = true;
+      await core.storage.save(chat);
+    }
     return codexThread;
   });
 }
