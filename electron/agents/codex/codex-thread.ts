@@ -67,6 +67,41 @@ async function pauseLeftoverGoal(
   else goals.goal = goal;
 }
 
+/** Resumes the run's session, forks the one it copies, or starts a new one. */
+function startThread(
+  transport: CodexTransport,
+  options: AgentOptions,
+  settings: object,
+) {
+  const id = options.session?.id;
+  const fork = options.session?.fork;
+  const ephemeral = !options.session;
+  if (id)
+    return transport.call(
+      "thread/resume",
+      { threadId: id, excludeTurns: true, ...settings, ephemeral },
+      threadStartedSchema,
+    );
+  if (fork)
+    return transport.call(
+      "thread/fork",
+      {
+        threadId: fork.thread,
+        // None: the whole thread, a turn still running included.
+        ...(fork.at ? { lastTurnId: fork.at } : {}),
+        excludeTurns: true,
+        ...settings,
+        ephemeral,
+      },
+      threadStartedSchema,
+    );
+  return transport.call(
+    "thread/start",
+    { ...settings, ephemeral },
+    threadStartedSchema,
+  );
+}
+
 /**
  * The thread a run works on: the one its server already has, or one it
  * starts, resumes or forks with this run's settings. `policy` is left out
@@ -132,7 +167,6 @@ export async function openCodexThread(
       : `${projectInstructions} ${job.kind === "side" ? sideInstructions : options.relayTools ? renderPrompt(options.relayTools.renders) : ""}`;
   if (goals && options.session?.id)
     await pauseLeftoverGoal(transport, options.session.id, goals);
-  const fork = options.session?.id ? undefined : options.session?.fork;
   // A side check's fork repeats these exactly, or it misses the thread's cache.
   const settings = {
     cwd: options.cwd,
@@ -163,28 +197,7 @@ export async function openCodexThread(
       ...relayServer,
     },
   };
-  const started = await transport.call(
-    options.session?.id
-      ? "thread/resume"
-      : fork
-        ? "thread/fork"
-        : "thread/start",
-    {
-      ...(options.session?.id
-        ? { threadId: options.session.id, excludeTurns: true }
-        : fork
-          ? {
-              threadId: fork.thread,
-              // None: the whole thread, a turn still running included.
-              ...(fork.at ? { lastTurnId: fork.at } : {}),
-              excludeTurns: true,
-            }
-          : {}),
-      ...settings,
-      ephemeral: !options.session,
-    },
-    threadStartedSchema,
-  );
+  const started = await startThread(transport, options, settings);
   if (policy) connection.threadSettings = settings;
   if (!policy && started.activePermissionProfile?.id !== "relay-one-off")
     throw new Error(
