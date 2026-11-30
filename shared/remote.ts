@@ -340,6 +340,12 @@ export type ClientFrame =
   | { t: "got"; s: number }
   /** The phone went to the background or came back; from `backgroundBridge`. */
   | { t: "background"; on: boolean };
+/** The computer's battery; none from a computer without one, or from older desktops. */
+export interface ComputerPower {
+  onBattery: boolean;
+  percent: number;
+}
+
 export type ServerFrame =
   /** `bridge` is the desktop's `remoteBridgeVersion`; desktops before `to` send none. */
   | {
