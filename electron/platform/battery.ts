@@ -75,3 +75,34 @@ function percentOf(text: string | undefined) {
   if (!text?.trim() || !Number.isFinite(value)) return undefined;
   return Math.max(0, Math.min(100, value));
 }
+
+const freshFor = 60_000;
+
+/**
+ * The battery as of the last minute, for every phone tick: reading it spawns
+ * PowerShell on Windows, so it is read at most once a minute, and only while
+ * something asks.
+ */
+export class BatteryWatch {
+  private last?: ComputerPower;
+  private readAt = -Infinity;
+  private reading = false;
+
+  constructor(
+    private read = readBattery,
+    private now = () => Date.now(),
+  ) {}
+
+  /** The last reading; a stale one starts a new read for the next caller. */
+  current(): ComputerPower | undefined {
+    if (!this.reading && this.now() - this.readAt > freshFor) {
+      this.reading = true;
+      this.readAt = this.now();
+      this.read()
+        .then((power) => (this.last = power))
+        .catch(() => (this.last = undefined))
+        .finally(() => (this.reading = false));
+    }
+    return this.last;
+  }
+}

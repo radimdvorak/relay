@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { parsePmset, parseWin32Battery } from "./battery";
+import { describe, expect, it, vi } from "vitest";
+import { BatteryWatch, parsePmset, parseWin32Battery } from "./battery";
 
 describe("parsePmset", () => {
   it("reads a laptop running on its battery", () => {
@@ -40,5 +40,23 @@ describe("parseWin32Battery", () => {
 
   it("finds no battery in a desktop PC", () => {
     expect(parseWin32Battery("\r\n")).toBeUndefined();
+  });
+});
+
+describe("BatteryWatch", () => {
+  it("reads at most once a minute however often it is asked", async () => {
+    let now = 0;
+    const read = vi.fn(async () => ({ onBattery: true, percent: 50 }));
+    const watch = new BatteryWatch(read, () => now);
+    expect(watch.current()).toBeUndefined();
+    await vi.waitFor(() =>
+      expect(watch.current()).toEqual({ onBattery: true, percent: 50 }),
+    );
+    now = 30_000;
+    watch.current();
+    expect(read).toHaveBeenCalledTimes(1);
+    now = 61_000;
+    watch.current();
+    expect(read).toHaveBeenCalledTimes(2);
   });
 });
