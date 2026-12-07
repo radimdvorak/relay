@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { HostedChild } from "../../agent-host/child";
 import { executableCommand } from "../../platform/executables";
+import { stopProcessTree } from "../../platform/terminate";
 import { withTimeout } from "../../util/timeout";
 import { signedOutError } from "../errors";
 import { HostedAgent } from "../hosted-agent";
@@ -47,9 +48,17 @@ const metaSchema = z
   })
   .loose();
 
+const stopTimeout = 8000;
+
+/** The workspace move stops the whole process tree itself. */
+export const workspaceMoveStop = Symbol("workspace move");
+
 /** One agent process and the one session it runs. */
 export class AcpAgent extends HostedAgent<AcpConnection, KeptRun> {
   caps?: AcpCaps;
+  /** A workspace move still needs confirmation that this agent's process tree stopped. */
+  stoppingForMove = false;
+  treeStop?: Promise<void>;
   /** Started for a Read only thread: with the profile's `readOnlyEnv`, without Relay's tools. */
   readOnly = false;
   /** Where its sessions reach Relay's tools, "" for nowhere; unknown for one a Relay before this kept. */
@@ -164,6 +173,7 @@ export async function acquireAcpAgent(
   } = {},
 ): Promise<AcpAgent> {
   const sessions = sessionsOf(profile);
+  if (key) await clearStoppedAgent(profile, key, keepMode);
   const previous = key ? sessions.get(key) : undefined;
   const otherAccount =
     !!previous &&
@@ -278,8 +288,64 @@ export async function openSession(
   return { id: found.sessionId, lost: !!id };
 }
 
-export function closeAcpSession(profile: AcpProfile, key: string) {
-  return sessionsOf(profile).close(key);
+/** Waits for the process itself, so its native tools can't act after a workspace move. */
+function stopAcpProcess(agent: AcpAgent): Promise<void> {
+  const { child } = agent.connection;
+  if (child instanceof HostedChild) return child.hosted.stopTree(stopTimeout);
+  return stopProcessTree(child, { waitForExit: true });
+}
+
+function needsNewHost(agent?: AcpAgent) {
+  const child = agent?.connection.child;
+  return child instanceof HostedChild && !child.hosted.canStopTree;
+}
+
+async function clearStoppedAgent(
+  profile: AcpProfile,
+  key: string,
+  keepMode: boolean,
+) {
+  const sessions = sessionsOf(profile);
+  const agent = sessions.get(key);
+  if (agent?.stoppingForMove) await closeAcpSession(profile, key, true);
+  else if (
+    profile.provider === "antigravity" &&
+    !keepMode &&
+    !agent?.busy &&
+    needsNewHost(agent)
+  )
+    await sessions.close(key);
+}
+
+export function assertAcpCanMove(profile: AcpProfile, keys: readonly string[]) {
+  const sessions = sessionsOf(profile);
+  if (keys.some((key) => needsNewHost(sessions.get(key))))
+    throw new Error(
+      `An earlier Relay is still hosting ${profile.name} in this thread. Let this answer finish and send another message before moving.`,
+    );
+}
+
+export async function closeAcpSession(
+  profile: AcpProfile,
+  key: string,
+  waitForExit?: boolean,
+) {
+  const sessions = sessionsOf(profile);
+  const agent = sessions.get(key);
+  if (agent && waitForExit) {
+    agent.stoppingForMove = true;
+    agent.treeStop ??= stopAcpProcess(agent).catch((error) => {
+      agent.treeStop = undefined;
+      throw error;
+    });
+    await withTimeout(
+      agent.treeStop,
+      stopTimeout,
+      `${profile.name} did not stop in time for the workspace move.`,
+    );
+    agent.stoppingForMove = false;
+  }
+  if (!agent?.stoppingForMove) await sessions.close(key);
 }
 
 export function detachAcp(profile: AcpProfile) {
@@ -336,6 +402,8 @@ export function reattachAcp(
     // chat still names the original session.
     if (profile.provider === "antigravity" && meta.run?.compaction) return;
     const { info } = found;
+    if (profile.provider === "antigravity" && found.draining && !info.open)
+      return;
     const child = new HostedChild(found.attachProcess(), (entries) => {
       connection.continueAfter(
         Math.max(meta.run?.id ?? 0, highestRequestId(entries)),
