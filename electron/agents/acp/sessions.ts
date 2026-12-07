@@ -9,32 +9,15 @@ import { highestRequestId, replayLines } from "../hosted-replay";
 import { withWorktreeEnv } from "../worktree-env";
 import { hearCommands } from "./commands";
 import { AcpConnection, AcpRequestError } from "./connection";
+import { capsSchema, initialize, type AcpCaps } from "./initialize";
 import type { AcpProfile, AcpProvider } from "./profiles";
 import type { AgentOptions } from "../types";
 import {
-  ACP_VERSION,
   AUTH_REQUIRED,
-  initializeResultSchema,
   sessionResultSchema,
-  signsInItself,
   type AcpSessionState,
 } from "./protocol";
 import { keptRunSchema, type KeptRun } from "./steering";
-
-/** What Relay reads off an agent's `initialize`. */
-const capsSchema = z.object({
-  image: z.boolean(),
-  audio: z.boolean().optional(),
-  http: z.boolean(),
-  load: z.boolean(),
-  resume: z.boolean(),
-  /** The sign-ins it does itself, without the user. */
-  auth: z.array(z.string()),
-  /** Answers ACP's `logout`. */
-  logout: z.boolean().optional(),
-});
-
-type AcpCaps = z.infer<typeof capsSchema>;
 
 /** A session's settings as the agent last reported them. */
 export type AcpSettings = Pick<
@@ -63,8 +46,6 @@ const metaSchema = z
     run: keptRunSchema.optional(),
   })
   .loose();
-
-const startTimeout = 60_000;
 
 /** One agent process and the one session it runs. */
 export class AcpAgent extends HostedAgent<AcpConnection, KeptRun> {
@@ -156,64 +137,6 @@ async function launch(
   return connection;
 }
 
-/** An error reply's message, with the reasons a bare "Internal error" leaves out. */
-function detailOf(error: AcpRequestError) {
-  const reasons = Array.isArray(error.data)
-    ? error.data.flatMap((d) =>
-        d && typeof d.message === "string"
-          ? [`${(d.path ?? []).join(".")}: ${d.message}`]
-          : [],
-      )
-    : [];
-  return [error.message, ...reasons].join("\n");
-}
-
-async function initialize(agent: AcpAgent) {
-  const { connection, profile } = agent;
-  const reply = await withTimeout(
-    connection.request("initialize", {
-      protocolVersion: ACP_VERSION,
-      clientCapabilities: {
-        fs: { readTextFile: false, writeTextFile: false },
-        terminal: false,
-        // Without it OpenCode cancels its question tool before anyone sees it.
-        elicitation: { form: {} },
-      },
-      clientInfo: {
-        name: "relay",
-        title: "Relay",
-        version: "0.1.0",
-      },
-    }),
-    startTimeout,
-    `${profile.name} didn't start in time.`,
-  ).catch((error: Error) => {
-    // It answered, so it's installed: what it said is the problem.
-    if (error instanceof AcpRequestError)
-      throw new Error(
-        `${profile.name} wouldn't start a session for Relay: ${detailOf(error)}`,
-      );
-    throw new Error(
-      `${profile.name} couldn't start its ACP server. ${profile.install}\n\n${error.message}`,
-    );
-  });
-  const init = initializeResultSchema.parse(reply);
-  if (init.protocolVersion !== ACP_VERSION)
-    throw new Error(
-      `${profile.name} speaks ACP version ${init.protocolVersion}; Relay speaks ${ACP_VERSION}. Update ${profile.name}.`,
-    );
-  const caps = init.agentCapabilities;
-  agent.caps = {
-    image: !!caps?.promptCapabilities?.image,
-    audio: !!caps?.promptCapabilities?.audio,
-    http: !!caps?.mcpCapabilities?.http || !!profile.takesHttpMcp,
-    load: !!caps?.loadSession,
-    resume: caps?.sessionCapabilities?.resume != null,
-    auth: (init.authMethods ?? []).filter(signsInItself).map((m) => m.id),
-    logout: caps?.auth?.logout != null,
-  };
-}
-
 /**
  * The process for a thread's session, started and initialized if it isn't
  * running. A thread's runs in the agent host; without a key it's a private
@@ -268,7 +191,9 @@ export async function acquireAcpAgent(
     const agent = new AcpAgent(profile, await launch(profile, key, cwd, env));
     agent.readOnly = readOnly;
     agent.relayUrl = relayUrl;
-    return agent.start(initialize);
+    return agent.start(async (starting) => {
+      starting.caps = await initialize(starting.connection, starting.profile);
+    });
   });
 }
 
