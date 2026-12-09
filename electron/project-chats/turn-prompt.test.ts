@@ -133,13 +133,18 @@ it("numbers browser comments after the screenshots of missed messages, which go 
   ).toBe("/review");
 });
 
-it("neutralizes slash commands in quoted history and handoff notes for Antigravity without touching paths or the request", () => {
+it("neutralizes Antigravity's commands in quoted history, notes and PR code, leaving paths and the request alone", () => {
   const line =
-    "Goals /goal Swarms /swarm Agent teams /teamwork and /src/app.ts";
-  const base = setup([message("ask", "/plan start"), message("reply", line)]);
+    "Goals /goal, `/swarm` and (/teamwork), see /src/app.ts, /tmp, dir /s and GET /plans";
+  const base = setup([
+    message("ask", "/plan start"),
+    message("reply", line),
+    message("multiline", "first\n/compact"),
+  ]);
   delete base.chat.fromTerminal;
+  base.chat.setupNote = "Setup printed: run /learn next";
   const note: ChatMessage = {
-    ...message("handoff", "Earlier turn mentioned /goal and /src/index.ts"),
+    ...message("handoff", 'Earlier turn mentioned "/goal" and /src/index.ts'),
     role: "assistant",
     provider: "claude",
   };
@@ -148,15 +153,22 @@ it("neutralizes slash commands in quoted history and handoff notes for Antigravi
     provider: "antigravity",
     question: "Explain /goal vs /src/app.ts",
     note,
+    evidence: { lines: ["+ // try /browser here"] },
   });
   const afterRequest = agy.prompt.slice(agy.prompt.indexOf("\n"));
   expect(agy.prompt).toContain("My request: Explain /goal vs /src/app.ts");
-  expect(afterRequest).toContain("Agent teams");
-  expect(afterRequest).toContain("/src/app.ts");
-  expect(afterRequest).toContain("/src/index.ts");
+  for (const kept of [
+    "/src/app.ts",
+    "/src/index.ts",
+    "/tmp",
+    "dir /s",
+    "/plans",
+  ])
+    expect(afterRequest).toContain(kept);
   expect(afterRequest).not.toMatch(
-    /(?:^|[\s"])\/(?:goal|swarm|teamwork|plan)\b/u,
+    /(?:^|[^\w/.:-]|\\n)\/(?:goal|swarm|teamwork|plan|compact|learn|browser)\b/u,
   );
+  expect(afterRequest).toContain("/\u2060browser");
 
   const codex = turnPrompt({ ...base, provider: "codex", note });
   expect(codex.prompt).toContain("/goal");
