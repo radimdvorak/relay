@@ -332,7 +332,7 @@ export const bigFunctions: Record<string, number> = {
   "src/ui/NameInput.tsx › NameInput": 83,
   "src/ui/PaneTabs.tsx › PaneTabs": 91,
   "src/ui/PickTime.tsx › PickTime": 181,
-  "src/ui/RichText.tsx › RichText": 166,
+  "src/ui/RichText.tsx › RichText": 156,
   "src/ui/SearchSelect.tsx › SearchSelect": 298,
   "src/ui/Slider.tsx › Slider": 148,
   "src/ui/TimeDrum.tsx › TimeDrum": 115,
