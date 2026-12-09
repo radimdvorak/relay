@@ -6,14 +6,16 @@ const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T/;
 const RESET_TIMESTAMP = /\bquotaResetTimeStamp"?\s*:\s*"?([^\s\]",}]+)/;
 const GO_DURATION = "(?:\\d+(?:\\.\\d+)?(?:ns|us|µs|μs|ms|h|m|s))+";
 
-// Priority order: quota reset delay, plain rate-limit RetryInfo, then Antigravity 1.5's "Resets in 4m42s." text.
-const DELAY_PATTERNS = [
-  new RegExp(
-    `\\bquotaResetDelay"?\\s*:\\s*"?(${GO_DURATION})(?=[\\s\\]",}]|$)`,
-  ),
-  new RegExp(`\\bretryDelay"?\\s*:\\s*"?(${GO_DURATION})(?=[\\s\\]",}]|$)`),
-  new RegExp(`\\bResets in (${GO_DURATION})(?!\\w|\\.\\d)`),
-];
+const QUOTA_RESET_DELAY = new RegExp(
+  `\\bquotaResetDelay"?\\s*:\\s*"?(${GO_DURATION})(?=[\\s\\]",}]|$)`,
+);
+
+// Antigravity 1.5's "Resets in 4m42s." text.
+const RESETS_IN = new RegExp(`\\bResets in (${GO_DURATION})(?!\\w|\\.\\d)`);
+
+const RETRY_DELAY = new RegExp(
+  `\\bretryDelay"?\\s*:\\s*"?(${GO_DURATION})(?=[\\s\\]",}]|$)`,
+);
 
 // Words Antigravity's quota refusals carry; a refusal without them is the model's own.
 const QUOTA_WORDS =
@@ -39,18 +41,33 @@ function parseGoDurationMs(raw: string): number | undefined {
   return total > 0 && Number.isFinite(total) ? total : undefined;
 }
 
+/** A reset timestamp still ahead; one already past says nothing about when this quota lifts. */
+function upcomingResetTimestamp(text: string): number | undefined {
+  const raw = RESET_TIMESTAMP.exec(text)?.[1];
+  if (!raw || !ISO_TIMESTAMP.test(raw)) return undefined;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) && parsed > Date.now() ? parsed : undefined;
+}
+
+function resetAfterDelay(text: string, pattern: RegExp): number | undefined {
+  const raw = pattern.exec(text)?.[1];
+  const delayMs = raw ? parseGoDurationMs(raw) : undefined;
+  return delayMs === undefined ? undefined : Math.round(Date.now() + delayMs);
+}
+
+/**
+ * When the quota lifts, from the most specific hint the error gives. A
+ * RetryInfo delay is only how soon to try again: for a spent quota it can be
+ * seconds while the reset is hours away, and resuming on it would just hit
+ * the limit again, so it counts only for a plain rate limit.
+ */
 function resetAtFrom(text: string): number | undefined {
-  const rawTimestamp = RESET_TIMESTAMP.exec(text)?.[1];
-  if (rawTimestamp && ISO_TIMESTAMP.test(rawTimestamp)) {
-    const parsed = Date.parse(rawTimestamp);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
-  }
-  for (const pattern of DELAY_PATTERNS) {
-    const rawDelay = pattern.exec(text)?.[1];
-    const delayMs = rawDelay ? parseGoDurationMs(rawDelay) : undefined;
-    if (delayMs !== undefined) return Math.round(Date.now() + delayMs);
-  }
-  return undefined;
+  const stated =
+    upcomingResetTimestamp(text) ??
+    resetAfterDelay(text, QUOTA_RESET_DELAY) ??
+    resetAfterDelay(text, RESETS_IN);
+  if (stated !== undefined || QUOTA_EXHAUSTED.test(text)) return stated;
+  return resetAfterDelay(text, RETRY_DELAY);
 }
 
 /**
