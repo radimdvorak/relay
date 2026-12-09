@@ -229,19 +229,7 @@ function RunningSection({
  * The computer the project's threads run on, with its load, and the shell
  * processes Claude and Codex left running in the project, from any conversation.
  */
-export function RunningTasks({
-  project,
-  computer,
-  inWorktree = false,
-  whereSlot,
-  chats,
-  handoff,
-  changes,
-  checklist,
-  threadId,
-  onOpenChanges,
-  onOpenChat,
-}: {
+type RunningTasksProps = {
   project: Project;
   /** The other computer the thread runs on; none for this one. */
   computer?: CardComputer;
@@ -260,7 +248,50 @@ export function RunningTasks({
   threadId?: string;
   onOpenChanges: () => void;
   onOpenChat: (chat: ChatSummary) => void;
+};
+
+/** The open card's sections, top to bottom. */
+function CardSections({
+  project,
+  computer,
+  whereSlot,
+  chats,
+  handoff,
+  changes,
+  checklist,
+  threadId,
+  onOpenChanges,
+  onOpenChat,
+  tasks,
+  onFold,
+}: RunningTasksProps & {
+  tasks: ReturnType<typeof useProjectTasks>;
+  onFold: () => void;
 }) {
+  return (
+    <>
+      <ComputerSection
+        computer={computer}
+        actions={handoff?.("running-card-button")}
+        onFold={onFold}
+      />
+      <section className="running-where" ref={whereSlot} />
+      {changes && <ChangesSection changes={changes} onOpen={onOpenChanges} />}
+      {checklist && <ProgressSection key={threadId} steps={checklist} />}
+      {!!tasks.list.length && (
+        <RunningSection
+          project={project}
+          tasks={tasks}
+          chats={chats}
+          onOpenChat={onOpenChat}
+        />
+      )}
+    </>
+  );
+}
+
+export function RunningTasks(props: RunningTasksProps) {
+  const { project, computer, inWorktree = false, checklist } = props;
   const [card, setCard] = useState<HTMLElement | null>(null);
   const { collapsed, docked, toggle } = useCardFold(card);
   const tasks = useProjectTasks(project, collapsed);
@@ -279,26 +310,7 @@ export function RunningTasks({
           onOpen={toggle}
         />
       ) : (
-        <>
-          <ComputerSection
-            computer={computer}
-            actions={handoff?.("running-card-button")}
-            onFold={toggle}
-          />
-          <section className="running-where" ref={whereSlot} />
-          {changes && (
-            <ChangesSection changes={changes} onOpen={onOpenChanges} />
-          )}
-          {checklist && <ProgressSection key={threadId} steps={checklist} />}
-          {!!tasks.list.length && (
-            <RunningSection
-              project={project}
-              tasks={tasks}
-              chats={chats}
-              onOpenChat={onOpenChat}
-            />
-          )}
-        </>
+        <CardSections {...props} tasks={tasks} onFold={toggle} />
       )}
     </aside>
   );
