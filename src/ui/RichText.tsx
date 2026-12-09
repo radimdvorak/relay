@@ -31,7 +31,6 @@ import {
   type ProjectFileLink,
 } from "../../shared/project-file-links";
 import { looksLikeColor } from "../lib/color-value";
-import { parentSuffixes } from "../lib/file-icons";
 import { normalizeFileCitations } from "../lib/file-citations";
 import { cleanHtml } from "../lib/clean-copy";
 import {
@@ -49,7 +48,7 @@ import { ColorCode } from "./ColorCode";
 import {
   FileLinkChip,
   FileLinkSuffixes,
-  linkedProjectFiles,
+  useLinkSuffixes,
 } from "./FileLinkChip";
 import { MarkdownTable } from "./MarkdownTable";
 import { WebLink } from "./WebLink";
@@ -451,22 +450,10 @@ export const RichText = memo(function RichText({
     return cited;
   }, [text, typed, html]);
   const linkedText = typed || html ? text : blocks.join("\n");
-  // Streaming changes the text every token; keep the map (and the chips
-  // reading it) unchanged until a clash actually appears.
-  const lastSuffixes = useRef<ReadonlyMap<string, string>>(new Map());
-  const suffixes = useMemo(() => {
-    const next =
-      projectRoot && linksFiles
-        ? parentSuffixes(linkedProjectFiles(linkedText, projectRoot))
-        : new Map<string, string>();
-    const last = lastSuffixes.current;
-    if (
-      next.size !== last.size ||
-      [...next].some(([path, suffix]) => last.get(path) !== suffix)
-    )
-      lastSuffixes.current = next;
-    return lastSuffixes.current;
-  }, [linkedText, projectRoot, linksFiles]);
+  const suffixes = useLinkSuffixes(
+    linkedText,
+    linksFiles ? projectRoot : undefined,
+  );
   return (
     <FileLinkSuffixes.Provider value={suffixes}>
       <div className={typed ? "markdown typed" : "markdown"}>
