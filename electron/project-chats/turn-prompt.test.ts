@@ -132,3 +132,45 @@ it("numbers browser comments after the screenshots of missed messages, which go 
     turnPrompt({ ...input, question: "/review", command: true }).prompt,
   ).toBe("/review");
 });
+
+it("neutralizes Antigravity's commands in quoted history, notes and PR code, leaving paths and the request alone", () => {
+  const line =
+    "Goals /goal, `/swarm` and (/teamwork), see /src/app.ts, /tmp, dir /s and GET /plans";
+  const base = setup([
+    message("ask", "/plan start"),
+    message("reply", line),
+    message("multiline", "first\n/compact"),
+  ]);
+  delete base.chat.fromTerminal;
+  base.chat.setupNote = "Setup printed: run /learn next";
+  const note: ChatMessage = {
+    ...message("handoff", 'Earlier turn mentioned "/goal" and /src/index.ts'),
+    role: "assistant",
+    provider: "claude",
+  };
+  const agy = turnPrompt({
+    ...base,
+    provider: "antigravity",
+    question: "Explain /goal vs /src/app.ts",
+    note,
+    evidence: { lines: ["+ // try /browser here"] },
+  });
+  const afterRequest = agy.prompt.slice(agy.prompt.indexOf("\n"));
+  expect(agy.prompt).toContain("My request: Explain /goal vs /src/app.ts");
+  for (const kept of [
+    "/src/app.ts",
+    "/src/index.ts",
+    "/tmp",
+    "dir /s",
+    "/plans",
+  ])
+    expect(afterRequest).toContain(kept);
+  expect(afterRequest).not.toMatch(
+    /(?:^|[^\w/.:-]|\\n)\/(?:goal|swarm|teamwork|plan|compact|learn|browser)\b/u,
+  );
+  expect(afterRequest).toContain("/\u2060browser");
+
+  const codex = turnPrompt({ ...base, provider: "codex", note });
+  expect(codex.prompt).toContain("/goal");
+  expect(codex.prompt).not.toContain("\u2060");
+});

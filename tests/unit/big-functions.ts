@@ -4,7 +4,7 @@
 // job per file, class and function" in AGENTS.md.
 export const bigFunctions: Record<string, number> = {
   "electron/agent-host/host.ts › receive": 95,
-  "electron/agents/acp/run.ts › runAcpTurn": 152,
+  "electron/agents/acp/run.ts › runAcpTurn": 146,
   "electron/agents/activity.ts › codexActivity": 89,
   "electron/agents/agent-updates.ts › runUpdate": 122,
   "electron/agents/antigravity/helper.ts › antigravityHelper": 84,
@@ -76,7 +76,7 @@ export const bigFunctions: Record<string, number> = {
   "electron/project-chats/turn-files.ts › rewind": 89,
   "electron/project-chats/turn-flows/send.ts › sendNow": 116,
   "electron/project-chats/turn-flows/send.ts › start": 184,
-  "electron/project-chats/turn-prompt.ts › turnPrompt": 185,
+  "electron/project-chats/turn-prompt.ts › turnPrompt": 183,
   "electron/projects/project-icon.ts › imageInfo": 81,
   "electron/pull-requests/azure-devops/client.ts › submit": 98,
   "electron/pull-requests/pull-request-create.ts › create": 103,
@@ -287,7 +287,7 @@ export const bigFunctions: Record<string, number> = {
   "src/features/sounds/SoundSettings.tsx › CustomSoundsSetting": 84,
   "src/features/terminal/TerminalDrawer.tsx › TerminalDrawer": 104,
   "src/features/thread-windows/ThreadElsewhere.tsx › ThreadElsewhere": 100,
-  "src/features/thread/AgentQuestionForm.tsx › AgentQuestionForm": 179,
+  "src/features/thread/AgentQuestionForm.tsx › AgentQuestionForm": 175,
   "src/features/thread/AgentRequestCard.tsx › AgentRequestCard": 95,
   "src/features/thread/AssistantMessage.tsx › AssistantMessage": 242,
   "src/features/thread/CompactionRow.tsx › CompactionRow": 99,
