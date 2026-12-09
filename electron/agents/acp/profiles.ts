@@ -109,8 +109,8 @@ export interface AcpProfile {
   install: string;
   /** An answer that is really the agent reporting a failure. */
   failure?(answer: string, hadCalls: boolean): Error | string | undefined;
-  /** How a `stopReason: "refusal"` fails the turn, when the agent uses it for a known cause. */
-  refusal?(answer: string): Error;
+  /** How a `stopReason: "refusal"` fails the turn, when the answer shows a known cause. */
+  refusal?(answer: string): Error | undefined;
 }
 
 /**

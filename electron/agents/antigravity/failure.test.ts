@@ -73,9 +73,9 @@ it("classifies quota errors and refusals as usageLimit with parsed reset times",
     message: "Antigravity hit its usage limit.",
     resetsAt: NOW + 90 * 60_000,
   });
-  expect(antigravityRefusal("")).toMatchObject({
-    kind: "usageLimit",
-    provider: "antigravity",
-    resetsAt: undefined,
-  });
+});
+
+it("leaves a refusal that says nothing about the quota to the generic error", () => {
+  expect(antigravityRefusal("")).toBeUndefined();
+  expect(antigravityRefusal("I can't help with that.")).toBeUndefined();
 });

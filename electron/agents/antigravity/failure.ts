@@ -15,6 +15,10 @@ const DELAY_PATTERNS = [
   new RegExp(`\\bResets in (${GO_DURATION})(?!\\w|\\.\\d)`),
 ];
 
+// Words Antigravity's quota refusals carry; a refusal without them is the model's own.
+const QUOTA_WORDS =
+  /\b(?:quota|usage limit|rate limit|RESOURCE_EXHAUSTED)\b|\bResets in\b/i;
+
 const GO_DURATION_PART = /(\d+(?:\.\d+)?)(ns|us|µs|μs|ms|h|m|s)/g;
 
 const GO_DURATION_UNIT_MS: Record<string, number> = {
@@ -73,10 +77,16 @@ export function antigravityFailure(answer: string): Error | string | undefined {
     : detail;
 }
 
-/** Antigravity maps Google's `QUOTA_EXHAUSTED` stop reason to ACP `refusal`. */
-export const antigravityRefusal = (answer: string) =>
-  usageLimitError(
+/**
+ * Antigravity maps Google's `QUOTA_EXHAUSTED` stop reason to ACP `refusal`,
+ * but it has other stops (a content filter among them) that may end a turn the
+ * same way, so only an answer that talks about the quota is a usage limit.
+ */
+export function antigravityRefusal(answer: string): Error | undefined {
+  if (!QUOTA_WORDS.test(answer)) return undefined;
+  return usageLimitError(
     "antigravity",
     "Antigravity hit its usage limit.",
     resetAtFrom(answer),
   );
+}
