@@ -288,14 +288,31 @@ describe("RichText quote copy", () => {
       ">     code\n>     more\n>\n> text",
       "    code\n    more\n\ntext",
     ],
-    ["a tab after the marker", ">\tintro\n>\n>\tsecond", "intro\n\nsecond"],
+    // The marker takes one column of a tab; the two it leaves stay as spaces.
+    ["a tab after the marker", ">\tintro\n>\n>\tsecond", "  intro\n\n  second"],
+    ["code indented by tabs", ">\t\tfoo", "      foo"],
+    ["code indented by a tab and spaces", ">\t  code", "    code"],
+    ["a space and a tab after the marker", "> \tfoo", "  foo"],
+    [
+      "a tab-indented fence",
+      "> ```go\n> func f() {\n> \treturn\n> }\n> ```",
+      "```go\nfunc f() {\n\treturn\n}\n```",
+    ],
+    ["a lazy line of =", "> Result\n===", "Result\n\\==="],
+    ["a lazy --", "> Result\n--", "Result\n\\--"],
+    ["an indent before the marker", " > **bold**\n > more", "**bold**\nmore"],
+    [
+      "a quote in a list item",
+      "- item\n\n  > inner **bold**\n  > more",
+      "inner **bold**\nmore",
+    ],
   ])("keeps the Markdown's meaning with %s", async (_, text, expected) => {
     expect((await copiedQuote(text)).plain).toBe(expected);
   });
 
   it.each([
     ["a quote inside another", "> outer\n>\n> > inner **bold**\n> > more", 0],
-    ["a quote inside a list item", "- item\n\n  > inner **bold**\n  > more", 0],
+    ["a quote opening a list item", "- > inner **bold**\n  > more", 0],
   ])(
     "copies %s as its text, not half-stripped markers",
     async (_, text, index) => {
@@ -303,6 +320,41 @@ describe("RichText quote copy", () => {
       expect(plain).toMatch(/^inner bold\s*more$/);
     },
   );
+
+  it.each([
+    ["math", "> the bound is $O(n)$ and \\(k > 0\\)", "$$"],
+    [
+      "a file citation",
+      '> see :codex-file-citation{path="/Users/me/app/a.ts" line_range_start=3}',
+      "/Users/me",
+    ],
+    [
+      "a reference link",
+      "> see [the docs][1]\n\n[1]: https://example.com",
+      "[",
+    ],
+    ["a footnote", "> see this[^n]\n\n[^n]: A note.", "["],
+  ])(
+    "copies a quote with %s as its text, not Markdown other apps can't read",
+    async (_, text, absent) => {
+      const { plain } = await copiedQuote(text);
+      expect(plain).toMatch(/^see|^the bound is/);
+      expect(plain).not.toContain(absent);
+    },
+  );
+
+  it("copies a reference defined inside the quote as Markdown", async () => {
+    const text = "> see [the docs][1]\n>\n> [1]: https://example.com";
+    expect((await copiedQuote(text)).plain).toBe(
+      "see [the docs][1]\n\n[1]: https://example.com",
+    );
+  });
+
+  it("copies no HTML for a quote of a picture that can't leave this computer", async () => {
+    const { plain, rich } = await copiedQuote("> ![shot](/tmp/shot.png)");
+    expect(plain).toBe("![shot](/tmp/shot.png)");
+    expect(rich).toBeFalsy();
+  });
 
   it("copies a quote written as HTML as its text", async () => {
     const { plain } = await copiedQuote(

@@ -37,30 +37,6 @@ export function mathClosed(source: string, position?: Position): boolean {
   return lines.length > 1 && lines[lines.length - 1] === "$$";
 }
 
-/**
- * The quote's Markdown without its `>` markers. Undefined unless the quote
- * starts a line: a nested quote's later lines carry its container's markers.
- */
-export function quoteMarkdown(
-  source: string,
-  position?: Position,
-): string | undefined {
-  const start = position?.start.offset,
-    end = position?.end.offset;
-  if (start === undefined || end === undefined || position?.start.column !== 1)
-    return undefined;
-  const quote = source.slice(start, end);
-  // A raw HTML <blockquote> has no markers to take off.
-  if (!quote.startsWith(">")) return undefined;
-  // Not trim(): the first line's indent can make it code.
-  return quote
-    .split("\n")
-    .map((line) => line.replace(/^ {0,3}>[ \t]?/, ""))
-    .join("\n")
-    .replace(/^\s*\n/, "")
-    .trimEnd();
-}
-
 const MATH_FENCE = /^[ \t>]*\$\$[ \t]*$/;
 /**
  * Lines that make every split unsafe, also inside quotes and list items: a

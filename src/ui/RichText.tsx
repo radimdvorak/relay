@@ -37,8 +37,8 @@ import {
   fenceClosed,
   markdownBlocks,
   mathClosed,
-  quoteMarkdown,
 } from "../lib/markdown-blocks";
+import { quoteMarkdown } from "../lib/quote-markdown";
 import { bracketSpacedImagePaths } from "../../shared/answer-images";
 import { normalizeMath } from "../../shared/math-delimiters";
 import { inlineCommand } from "../lib/shell-command";
@@ -77,6 +77,9 @@ function markdownCodeLanguage(node: unknown): string | undefined {
 
 /** What the block being rendered was parsed from, for its fences to check. */
 const MarkdownSource = createContext("");
+
+/** The text as it was written, before Relay rewrote its math and citations. */
+const AuthoredText = createContext("");
 
 /** The markdown `node` was parsed from, cut out of the block's source. */
 function nodeSource(source: string, node?: { position?: Position }) {
@@ -219,13 +222,15 @@ function MarkdownQuote({
   children?: ReactNode;
 }) {
   const source = useContext(MarkdownSource);
+  const authored = useContext(AuthoredText);
   const contentRef = useRef<HTMLDivElement>(null);
   const [copied, copy] = useCopy();
   const copyQuote = () => {
     const content = contentRef.current;
     if (!content) return;
     const text =
-      quoteMarkdown(source, node?.position) ?? content.innerText.trim();
+      quoteMarkdown(source, node?.position, authored) ??
+      content.innerText.trim();
     if (!text) return;
     const range = document.createRange();
     range.selectNodeContents(content);
@@ -456,19 +461,21 @@ export const RichText = memo(function RichText({
   );
   return (
     <FileLinkSuffixes.Provider value={suffixes}>
-      <div className={typed ? "markdown typed" : "markdown"}>
-        {blocks.map((block, index) => (
-          <Fragment key={index}>
-            {index > 0 && "\n"}
-            <MarkdownBlock
-              text={block}
-              components={components}
-              html={html}
-              typed={typed}
-            />
-          </Fragment>
-        ))}
-      </div>
+      <AuthoredText.Provider value={text}>
+        <div className={typed ? "markdown typed" : "markdown"}>
+          {blocks.map((block, index) => (
+            <Fragment key={index}>
+              {index > 0 && "\n"}
+              <MarkdownBlock
+                text={block}
+                components={components}
+                html={html}
+                typed={typed}
+              />
+            </Fragment>
+          ))}
+        </div>
+      </AuthoredText.Provider>
     </FileLinkSuffixes.Provider>
   );
 });
