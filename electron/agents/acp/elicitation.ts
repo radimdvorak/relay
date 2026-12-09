@@ -31,27 +31,40 @@ const MAX_QUESTIONS = 30;
 const MAX_KEY = 200;
 
 /**
- * OpenCode (`<key>_custom`) and Antigravity (`<key>_other`) let a choice take
- * the user's own words through a companion free-form text field beside it.
+ * A choice takes the user's own words through a free-form text field beside
+ * it, named by the agent's convention: OpenCode's `<key>_custom`, Antigravity's
+ * `<key>_other`.
  */
-const CUSTOM_SUFFIXES = ["_custom", "_other"] as const;
-const NUMBERED_QUESTION = /^q\d+$/;
+const DEFAULT_OWN_WORDS_SUFFIX = "_custom";
+const NUMBERED_QUESTION = /^q(\d+)$/;
 
 function customKeyFor(
   key: string,
   properties: Record<string, AcpFormField>,
+  suffix: string,
 ): string | undefined {
   const field = properties[key];
   const isChoice =
     (field?.type === "string" && !!choicesOf(field)) ||
     (field?.type === "array" && !!choicesOf(field.items));
-  if (!isChoice) return undefined;
-  for (const suffix of CUSTOM_SUFFIXES) {
-    const candidate = `${key}${suffix}`;
-    const companion = properties[candidate];
-    if (companion?.type === "string" && !choicesOf(companion)) return candidate;
-  }
-  return undefined;
+  const candidate = `${key}${suffix}`;
+  const companion = properties[candidate];
+  const isText = companion?.type === "string" && !choicesOf(companion);
+  return isChoice && isText ? candidate : undefined;
+}
+
+/**
+ * Antigravity's `q1`..`qN` keys in number order (they come as `q1`, `q10`,
+ * `q2`); any other key keeps its place.
+ */
+function inQuestionOrder(keys: string[]) {
+  const number = (key: string) => Number(NUMBERED_QUESTION.exec(key)?.[1]);
+  const numbered = keys
+    .filter((key) => NUMBERED_QUESTION.test(key))
+    .sort((a, b) => number(a) - number(b));
+  return keys.map((key) =>
+    NUMBERED_QUESTION.test(key) ? numbered.shift()! : key,
+  );
 }
 
 function choicesOf(field: Partial<AcpFormField> | null | undefined) {
@@ -178,6 +191,7 @@ function fieldQuestion(
 /** The questions an agent's form asks, or undefined for a form the question card can't show. */
 export function formQuestions(
   request: AcpElicitation,
+  ownWordsSuffix = DEFAULT_OWN_WORDS_SUFFIX,
 ): FormQuestion[] | undefined {
   const properties = request.requestedSchema?.properties;
   if (request.mode !== "form" || !properties) return;
@@ -185,17 +199,13 @@ export function formQuestions(
   const customByKey = new Map<string, string>();
   const folded = new Set<string>();
   for (const key of propertyKeys) {
-    const custom = customKeyFor(key, properties);
+    const custom = customKeyFor(key, properties, ownWordsSuffix);
     if (custom) {
       customByKey.set(key, custom);
       folded.add(custom);
     }
   }
-  const visible = propertyKeys.filter((key) => !folded.has(key));
-  // Antigravity sends `q1`..`qN` keys in lexical order (`q1`, `q10`, `q2`).
-  const keys = visible.every((key) => NUMBERED_QUESTION.test(key))
-    ? [...visible].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))
-    : visible;
+  const keys = inQuestionOrder(propertyKeys.filter((key) => !folded.has(key)));
   if (!keys.length || keys.length > MAX_QUESTIONS) return;
   if (keys.some((key) => key.length > MAX_KEY)) return;
   const questions = keys.map((key) =>
@@ -230,9 +240,10 @@ export async function answerElicitation(
   raw: unknown,
   signal: AbortSignal,
   row: QuestionRow,
+  ownWordsSuffix?: string,
 ) {
   const request = elicitationRequestSchema.parse(raw);
-  const questions = formQuestions(request);
+  const questions = formQuestions(request, ownWordsSuffix);
   const ask = options.job.kind === "helper" ? undefined : options.onRequest;
   if (!questions || !ask || signal.aborted) return cancelledElicitation;
 
