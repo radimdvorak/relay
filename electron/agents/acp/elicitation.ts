@@ -67,6 +67,18 @@ function inQuestionOrder(keys: string[]) {
   );
 }
 
+/**
+ * The card's options when it also takes the user's own words. It can't tell
+ * typed text from an option's value, so a typed "1" would pick option "1";
+ * keyed by label, typing a label means picking it anyway. Options sharing a
+ * label keep their values.
+ */
+function cardOptions(options: Option[]): Option[] {
+  const labels = new Set(options.map((o) => o.label));
+  if (labels.size < options.length) return options;
+  return options.map((o) => ({ ...o, value: o.label }));
+}
+
 function choicesOf(field: Partial<AcpFormField> | null | undefined) {
   const titled = field?.oneOf ?? field?.anyOf;
   if (titled)
@@ -97,15 +109,19 @@ function choiceQuestion(
   custom: string | undefined,
   multiple: boolean,
 ): FormQuestion {
+  const shown = custom ? cardOptions(options) : options;
+  const valueOf = new Map(shown.map((o, i) => [o.value, options[i]!.value]));
   return {
     question: {
       ...question,
       ...(multiple ? { multiple } : {}),
       allowCustomAnswer: !!custom,
-      options,
+      options: shown,
     },
     fill: (answers) => {
-      const { picked, written } = split(answers, options);
+      const answered = split(answers, shown);
+      const picked = answered.picked.map((label) => valueOf.get(label));
+      const { written } = answered;
       const fields: [string, unknown][] = [];
       if (picked.length) fields.push([key, multiple ? picked : picked[0]]);
       // A single answer is a pick or the user's own words, never both.

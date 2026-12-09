@@ -69,8 +69,8 @@ it("folds Antigravity's qN_other fields into choices and orders the qN questions
   expect(
     formContent(questions, {
       q1: ["Use canary"],
-      q2: ["1", "Fuzzing"],
-      q10: ["1"],
+      q2: ["Typecheck", "Fuzzing"],
+      q10: ["Yes"],
     }),
   ).toEqual({
     q1_other: "Use canary",
@@ -78,6 +78,8 @@ it("folds Antigravity's qN_other fields into choices and orders the qN questions
     q2_other: "Fuzzing",
     q10: "1",
   });
+  // Typed text that happens to be an option's value is the user's own words.
+  expect(formContent(questions, { q1: ["2"] })).toEqual({ q1_other: "2" });
 });
 
 it("leaves an _other field its own question unless the agent names it as the choice's own words", () => {
