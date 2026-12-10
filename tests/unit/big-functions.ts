@@ -102,7 +102,7 @@ export const bigFunctions: Record<string, number> = {
   "src/app/ThreadWorkspace.tsx › ThreadWorkspace": 173,
   "src/app/useNewThreads.ts › useNewThreads": 165,
   "src/app/usePaneOpens.ts › usePaneOpens": 162,
-  "src/app/useShellNavigation.ts › useShellNavigation": 174,
+  "src/app/useShellNavigation.ts › useShellNavigation": 153,
   "src/app/useThreadFolder.ts › useThreadFolder": 91,
   "src/features/accounts/AccountSwitch.tsx › AccountMenu": 82,
   "src/features/add-project/AddProjectPalette.tsx › AddProjectPalette": 519,
