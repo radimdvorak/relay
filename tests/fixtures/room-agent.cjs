@@ -414,10 +414,13 @@ if (args.includes("--permission-prompt-tool")) {
           });
         tasks(true);
         finish("A reviewer is going through it in the background.");
-        setTimeout(() => {
-          tasks(false);
-          finish("The background reviewer found the queue reorder.");
-        }, text.includes("slowly") ? 2500 : 300);
+        setTimeout(
+          () => {
+            tasks(false);
+            finish("The background reviewer found the queue reorder.");
+          },
+          text.includes("slowly") ? 2500 : 300,
+        );
       } else if (text.includes("fixture background relay ")) {
         // The turn Claude Code starts by itself when the task ends calls one
         // of Relay's tools, then works on until RELAY_FIXTURE_GATE exists.
@@ -732,7 +735,8 @@ if (args.includes("--permission-prompt-tool")) {
       // Word that an earlier turn completed, arriving after this one started.
       if (
         m.params.input.some(
-          (i) => i.type === "text" && i.text.includes("fixture stale completion"),
+          (i) =>
+            i.type === "text" && i.text.includes("fixture stale completion"),
         )
       )
         setTimeout(

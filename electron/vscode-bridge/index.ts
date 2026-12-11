@@ -21,7 +21,11 @@ export interface ReloadVsCodeResult {
 
 export interface ReloadVsCodeDeps {
   findCli?: () => Promise<VsCodeCli | undefined>;
-  runCli?: (cli: VsCodeCli, args: string[], timeout?: number) => Promise<string>;
+  runCli?: (
+    cli: VsCodeCli,
+    args: string[],
+    timeout?: number,
+  ) => Promise<string>;
   openExternal: (url: string) => Promise<void>;
   extensionsDir?: string;
   codexHomes?: () => Promise<string[]>;
@@ -158,7 +162,8 @@ export async function reloadVsCodeWindow(
   await delay(installed ? 600 : 250);
   await deps.openExternal(bridgeReloadUrl(folder, token));
 
-  if (!codexThread || !deps.codexHomes) return { installed, lockReleased: false };
+  if (!codexThread || !deps.codexHomes)
+    return { installed, lockReleased: false };
   const homes = await deps.codexHomes();
   const lockReleased = await waitForLockRelease(
     homes,

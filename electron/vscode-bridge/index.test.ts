@@ -61,8 +61,7 @@ it("only reloads VS Code when the path, token, and workspace folder all match", 
 
   const executeCommand = vi.fn(async () => {});
   let handler:
-    | ((uri: { path: string; query: string }) => Promise<void>)
-    | undefined;
+    ((uri: { path: string; query: string }) => Promise<void>) | undefined;
   const fakeVscode = {
     workspace: { workspaceFolders: [{ uri: { fsPath: repo } }] },
     window: {
@@ -90,33 +89,50 @@ it("only reloads VS Code when the path, token, and workspace folder all match", 
   // Wrong path, wrong token, or wrong folder must never reload the window.
   await handler!({
     path: "/other",
-    query: new URLSearchParams({ folder: repo, token: "secret-token" }).toString(),
+    query: new URLSearchParams({
+      folder: repo,
+      token: "secret-token",
+    }).toString(),
   });
   await handler!({
     path: "/reload",
-    query: new URLSearchParams({ folder: repo, token: "wrong-token" }).toString(),
+    query: new URLSearchParams({
+      folder: repo,
+      token: "wrong-token",
+    }).toString(),
   });
   await handler!({
     path: "/reload",
-    query: new URLSearchParams({ folder: other, token: "secret-token" }).toString(),
+    query: new URLSearchParams({
+      folder: other,
+      token: "secret-token",
+    }).toString(),
   });
   expect(executeCommand).not.toHaveBeenCalled();
 
   // Exact folder and symlinked alias both match and trigger reloadWindow.
   await handler!({
     path: "/reload",
-    query: new URLSearchParams({ folder: repo, token: "secret-token" }).toString(),
+    query: new URLSearchParams({
+      folder: repo,
+      token: "secret-token",
+    }).toString(),
   });
   await handler!({
     path: "/reload",
-    query: new URLSearchParams({ folder: alias, token: "secret-token" }).toString(),
+    query: new URLSearchParams({
+      folder: alias,
+      token: "secret-token",
+    }).toString(),
   });
   expect(executeCommand).toHaveBeenCalledTimes(2);
   expect(executeCommand).toHaveBeenCalledWith("workbench.action.reloadWindow");
 });
 
 it("lists platform-appropriate VS Code CLI candidates for macOS, Windows, and Linux", () => {
-  expect(codeCliCandidates("darwin", { PATH: "/usr/local/bin" }, "/Users/a")).toEqual(
+  expect(
+    codeCliCandidates("darwin", { PATH: "/usr/local/bin" }, "/Users/a"),
+  ).toEqual(
     expect.arrayContaining([
       "/usr/local/bin/code",
       "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
@@ -141,7 +157,11 @@ it("lists platform-appropriate VS Code CLI candidates for macOS, Windows, and Li
     ]),
   );
   expect(codeCliCandidates("linux", { PATH: "/opt/bin" }, "/home/a")).toEqual(
-    expect.arrayContaining(["/opt/bin/code", "/usr/bin/code", "/snap/bin/code"]),
+    expect.arrayContaining([
+      "/opt/bin/code",
+      "/usr/bin/code",
+      "/snap/bin/code",
+    ]),
   );
 });
 

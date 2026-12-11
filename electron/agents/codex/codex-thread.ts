@@ -188,8 +188,7 @@ async function nameThread(
   // On an existing thread, check whether Codex already has a name Relay didn't set.
   if (session.id) {
     const existing =
-      currentName?.trim() ||
-      (await readCodexThreadName(transport, threadId));
+      currentName?.trim() || (await readCodexThreadName(transport, threadId));
     if (existing && existing !== session.named) {
       connection.threadName = name;
       return;

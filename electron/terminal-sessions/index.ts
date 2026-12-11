@@ -205,7 +205,9 @@ export class TerminalSessions {
   async codexHomes(): Promise<string[]> {
     const homes = await this.homes();
     return [
-      ...new Set(homes.filter((h) => h.provider === "codex").map((h) => h.home)),
+      ...new Set(
+        homes.filter((h) => h.provider === "codex").map((h) => h.home),
+      ),
     ];
   }
 

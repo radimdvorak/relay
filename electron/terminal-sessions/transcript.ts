@@ -73,7 +73,11 @@ export class Transcript {
     const trace = answer.trace ?? [];
     const index = trace.findIndex((e) => e.id === activity.id);
     const before = index >= 0 ? trace.slice(0, index) : trace;
-    const entry = { kind: "activity" as const, id: activity.id, activity: writtenInAnswer(activity, before) };
+    const entry = {
+      kind: "activity" as const,
+      id: activity.id,
+      activity: writtenInAnswer(activity, before),
+    };
     if (index >= 0) answer.trace![index] = entry;
     else this.trace(entry);
   }

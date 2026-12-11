@@ -131,7 +131,10 @@ export class ThreadTriage {
     void queueCodexArchive(id, async () => {
       const chat = await this.core.storage.load(id).catch(() => undefined);
       if (!chat || !!chat.archivedAt !== archived) return;
-      if (archived && (this.core.active.has(id) || this.core.active.hasSide(id)))
+      if (
+        archived &&
+        (this.core.active.has(id) || this.core.active.hasSide(id))
+      )
         return;
       if (archived) await this.core.sessions.letGo(id, "codex");
       await archiveCodexThread(chat, archived);

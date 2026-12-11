@@ -53,7 +53,8 @@ function vsCodeReloadTarget(
   return core.control(id, async () => {
     const chat = await core.storage.load(id);
     assertHere(chat);
-    const folder = chat.worktree?.path ?? (await core.projects.root(chat.projectId));
+    const folder =
+      chat.worktree?.path ?? (await core.projects.root(chat.projectId));
     return {
       folder,
       codexThread: codexThreadForVsCode(chat),

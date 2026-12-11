@@ -64,7 +64,12 @@ export function codeCliCandidates(
       env.ProgramFiles &&
         p.join(env.ProgramFiles, "Microsoft VS Code", "bin", "code.cmd"),
       env["ProgramFiles(x86)"] &&
-        p.join(env["ProgramFiles(x86)"], "Microsoft VS Code", "bin", "code.cmd"),
+        p.join(
+          env["ProgramFiles(x86)"],
+          "Microsoft VS Code",
+          "bin",
+          "code.cmd",
+        ),
     ].filter((entry): entry is string => !!entry);
     return [...new Set([...fromPath, ...defaults])];
   }

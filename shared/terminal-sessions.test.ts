@@ -18,9 +18,9 @@ const from = (over: Partial<FromTerminal>): FromTerminal => ({
 
 it("offers VS Code the conversation of a thread that carries on a VS Code Codex chat", () => {
   expect(opensInVsCode({ fromTerminal: from({}) })).toBe(false);
-  expect(
-    opensInVsCode({ fromTerminal: from({}), hasCodexSession: true }),
-  ).toBe(true);
+  expect(opensInVsCode({ fromTerminal: from({}), hasCodexSession: true })).toBe(
+    true,
+  );
   expect(opensInVsCode({ fromTerminal: from({ how: "resumed" }) })).toBe(true);
   expect(
     opensInVsCode({

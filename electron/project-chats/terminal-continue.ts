@@ -18,10 +18,7 @@ import type { TerminalSessions } from "../terminal-sessions";
 import type { ChatCore } from "./core";
 import { chatSummary } from "./chat-summaries";
 import type { ThreadWorktrees } from "./worktrees";
-import {
-  catchUpFromVsCode,
-  catchUpFromVsCodeHeld,
-} from "./vscode-catch-up";
+import { catchUpFromVsCode, catchUpFromVsCodeHeld } from "./vscode-catch-up";
 
 const TITLE_LIMIT = 120;
 
@@ -190,14 +187,13 @@ export class TerminalContinue {
         : messages;
     const last = kept.at(-1);
     if (!last) throw new Error("That session has no conversation to continue.");
-    const chat = this.buildChat(
-      projectId,
-      root,
-      session,
-      kept,
-      last,
-      { importing, copy, cut, links, sourceRoot },
-    );
+    const chat = this.buildChat(projectId, root, session, kept, last, {
+      importing,
+      copy,
+      cut,
+      links,
+      sourceRoot,
+    });
     if (workspace === "worktree")
       await this.attachWorktree(chat, root, named, session.provider);
     // Stored only once whole, so no one sees it half made.

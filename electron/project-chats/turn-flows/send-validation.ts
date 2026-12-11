@@ -33,8 +33,7 @@ export function validateSend(
     throw new Error(
       "Claude Code can't pause or resume a goal. /goal clear ends it.",
     );
-  if (parent)
-    throw new Error("Set a goal in the thread's main conversation.");
+  if (parent) throw new Error("Set a goal in the thread's main conversation.");
 }
 
 /** The send that carries on a stopped or missed turn from its last input. */

@@ -620,7 +620,9 @@ it("imports VS Code turns even when a Relay turn ran ahead, and skips pre-upgrad
   // Adjust the VS Code turn's timestamp to be after hand-over while pre-upgrade stays before.
   const file = await (
     chats as unknown as {
-      terminal: { sessions: { codexThreadFile(id: string): Promise<string | undefined> } };
+      terminal: {
+        sessions: { codexThreadFile(id: string): Promise<string | undefined> };
+      };
     }
   ).terminal.sessions.codexThreadFile(codexId);
   const raw = await readFile(file!, "utf8");
@@ -712,7 +714,10 @@ it("catches up VS Code turns before resuming a stopped thread", async () => {
     codexId,
     [
       { prompt: "RELAY next", answer: "Relay's own answer" },
-      { prompt: "VS CODE before resume", answer: "VS CODE reply before resume" },
+      {
+        prompt: "VS CODE before resume",
+        answer: "VS CODE reply before resume",
+      },
     ],
     {
       ...vscode,
