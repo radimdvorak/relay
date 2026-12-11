@@ -1121,3 +1121,29 @@ it.each(["fork", "resume"])(
     expect((await chats.get(chat.id)).fromTerminal?.how).toBe("text");
   },
 );
+
+it("auto-clears vsCodeHeld during catch-up once Codex's writer-lock file disappears", async () => {
+  const codexHome = join(root, "codex-home");
+  const locks = join(codexHome, "thread-writer-locks");
+  const id = "codex-lock-clear-01";
+  await mkdir(locks, { recursive: true });
+  await writeFile(join(locks, `${id}.lock`), "");
+  await writeCodexSession(codexHome, repo, id, turns, {
+    originator: "codex_vscode",
+  });
+  const { chat } = await chats.continueTerminalSession(projectId, {
+    provider: "codex",
+    session: id,
+    original: true,
+  });
+  expect((await chats.get(chat.id)).vsCodeHeld).toBe(true);
+
+  // While the lock file exists, catch-up keeps vsCodeHeld set.
+  await chats.sessionControls.catchUpFromVsCode(chat.id);
+  expect((await chats.get(chat.id)).vsCodeHeld).toBe(true);
+
+  // Once VS Code reloads and drops the lock file, catch-up clears vsCodeHeld.
+  await rm(join(locks, `${id}.lock`));
+  await chats.sessionControls.catchUpFromVsCode(chat.id);
+  expect((await chats.get(chat.id)).vsCodeHeld).toBeUndefined();
+});

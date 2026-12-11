@@ -75,9 +75,32 @@ export const ThreadVsCodeLink = memo(function ThreadVsCodeLink({
   );
 });
 
+type ReloadNotice =
+  | { kind: "idle" }
+  | { kind: "reloading" }
+  | { kind: "approve" }
+  | { kind: "manual" }
+  | { kind: "error"; message: string };
+
+function lockStripDetail(notice: ReloadNotice) {
+  switch (notice.kind) {
+    case "reloading":
+      return "reloading VS Code…";
+    case "approve":
+      return 'allow "Relay VS Code Bridge" in VS Code (check "Do not ask me again")';
+    case "manual":
+      return "run Developer: Reload Window there before sending here";
+    case "error":
+      return notice.message;
+    default:
+      return "reload it before sending here";
+  }
+}
+
 /**
  * Quiet reminder above the composer when VS Code may still hold Codex's
- * single-writer lock on this thread, so the user knows before hitting send.
+ * single-writer lock on this thread, with a one-click reload button backed by
+ * Relay's tiny VS Code helper extension.
  */
 export function VsCodeLockStrip({
   chat,
@@ -86,18 +109,52 @@ export function VsCodeLockStrip({
 }) {
   const key = `${chat.id}:${chat.updated}`;
   const [dismissedKey, setDismissedKey] = useState<string>();
+  const [notice, setNotice] = useState<{ key: string; state: ReloadNotice }>({
+    key,
+    state: { kind: "idle" },
+  });
   if (!chat.vsCodeHeld || chat.running || dismissedKey === key) return null;
+  const active = notice.key === key ? notice.state : { kind: "idle" as const };
+  const busy = active.kind === "reloading";
+
+  const reload = () => {
+    setNotice({ key, state: { kind: "reloading" } });
+    api
+      .reloadVsCodeForThread(chat.id)
+      .then((result) => {
+        if (result.lockReleased) {
+          setDismissedKey(key);
+          return;
+        }
+        setNotice({
+          key,
+          state: { kind: result.installed ? "approve" : "manual" },
+        });
+      })
+      .catch((e: unknown) =>
+        setNotice({
+          key,
+          state: { kind: "error", message: errorMessage(e) },
+        }),
+      );
+  };
+
   return (
     <div className="waiting-strip settled" role="status">
       <div className="waiting-strip-head">
         <VsCodeMark size={14} />
         <span className="waiting-strip-text">
           <b>Thread is open in VS Code</b>
-          <span>
-            {" "}
-            · run Developer: Reload Window there before sending here
-          </span>
+          <span> · {lockStripDetail(active)}</span>
         </span>
+        <button
+          type="button"
+          className="primary-action"
+          disabled={busy}
+          onClick={reload}
+        >
+          {busy ? "Reloading…" : "Reload VS Code"}
+        </button>
         <button type="button" onClick={() => setDismissedKey(key)}>
           Dismiss
         </button>

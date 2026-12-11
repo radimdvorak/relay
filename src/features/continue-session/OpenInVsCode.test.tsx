@@ -11,7 +11,13 @@ import {
 } from "./OpenInVsCode";
 
 vi.mock("../../lib/api", () => ({
-  api: { openThreadInVsCode: vi.fn(async () => {}) },
+  api: {
+    openThreadInVsCode: vi.fn(async () => {}),
+    reloadVsCodeForThread: vi.fn(async () => ({
+      installed: false,
+      lockReleased: true,
+    })),
+  },
 }));
 
 let container: HTMLDivElement;
@@ -91,29 +97,48 @@ it("opens the thread in VS Code", async () => {
   expect(api.openThreadInVsCode).toHaveBeenCalledWith("t1");
 });
 
-it("warns about VS Code's writer lock while held and not running, and lets you dismiss it", () => {
+it("warns about VS Code's writer lock while held and not running, lets you reload or dismiss it", async () => {
   act(() =>
     root.render(
       <VsCodeLockStrip chat={{ id: "t1", updated: 10, vsCodeHeld: true }} />,
     ),
   );
-  expect(container.textContent).toContain("Developer: Reload Window");
+  expect(container.textContent).toContain("Thread is open in VS Code");
+  const buttons = () => [...container.querySelectorAll("button")];
+  const button = (label: string) =>
+    buttons().find((b) => b.textContent === label)!;
 
-  act(() => container.querySelector("button")!.click());
+  // First-time install before URI approval shows the approval hint.
+  vi.mocked(api.reloadVsCodeForThread).mockResolvedValueOnce({
+    installed: true,
+    lockReleased: false,
+  });
+  await act(async () => button("Reload VS Code").click());
+  expect(api.reloadVsCodeForThread).toHaveBeenCalledWith("t1");
+  expect(container.textContent).toContain("Relay VS Code Bridge");
+
+  // Once the lock releases, the strip hides immediately.
+  vi.mocked(api.reloadVsCodeForThread).mockResolvedValueOnce({
+    installed: false,
+    lockReleased: true,
+  });
+  await act(async () => button("Reload VS Code").click());
   expect(container.textContent).toBe("");
 
-  // A new VS Code update brings the notice back; running hides it.
+  // A new VS Code update brings the notice back; Dismiss hides it; running hides it.
   act(() =>
     root.render(
       <VsCodeLockStrip chat={{ id: "t1", updated: 20, vsCodeHeld: true }} />,
     ),
   );
-  expect(container.textContent).toContain("Developer: Reload Window");
+  expect(container.textContent).toContain("Thread is open in VS Code");
+  act(() => button("Dismiss").click());
+  expect(container.textContent).toBe("");
 
   act(() =>
     root.render(
       <VsCodeLockStrip
-        chat={{ id: "t1", updated: 20, vsCodeHeld: true, running: true }}
+        chat={{ id: "t1", updated: 30, vsCodeHeld: true, running: true }}
       />,
     ),
   );

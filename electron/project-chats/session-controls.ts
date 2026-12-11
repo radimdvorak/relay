@@ -44,6 +44,34 @@ function handOverCodex(core: ChatCore, id: string) {
   });
 }
 
+/** Resolves the workspace folder and Codex thread id needed to reload VS Code for `id`. */
+function vsCodeReloadTarget(
+  core: ChatCore,
+  terminal: TerminalContinue,
+  id: string,
+) {
+  return core.control(id, async () => {
+    const chat = await core.storage.load(id);
+    assertHere(chat);
+    const folder = chat.worktree?.path ?? (await core.projects.root(chat.projectId));
+    return {
+      folder,
+      codexThread: codexThreadForVsCode(chat),
+      codexHomes: () => terminal.codexHomes(),
+    };
+  });
+}
+
+/** Clears the VS Code lock reminder once VS Code has reloaded and dropped its lock. */
+function clearVsCodeHeld(core: ChatCore, id: string) {
+  return core.control(id, async () => {
+    const chat = await core.storage.load(id);
+    if (!chat.vsCodeHeld) return;
+    delete chat.vsCodeHeld;
+    await core.storage.save(chat);
+  });
+}
+
 /** What a thread's controls do to its agent sessions. */
 export const sessionControls = (
   core: ChatCore,
@@ -54,4 +82,6 @@ export const sessionControls = (
   handOverCodex: (id: string) => handOverCodex(core, id),
   /** Brings in the turns written in VS Code on the thread's Codex conversation. */
   catchUpFromVsCode: (id: string) => terminal.catchUpFromVsCode(id),
+  vsCodeReloadTarget: (id: string) => vsCodeReloadTarget(core, terminal, id),
+  clearVsCodeHeld: (id: string) => clearVsCodeHeld(core, id),
 });

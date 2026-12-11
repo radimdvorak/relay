@@ -201,6 +201,14 @@ export class TerminalSessions {
     return (await this.codexThreadStat(id))?.path;
   }
 
+  /** Configured Codex home folders (default home plus any extra accounts). */
+  async codexHomes(): Promise<string[]> {
+    const homes = await this.homes();
+    return [
+      ...new Set(homes.filter((h) => h.provider === "codex").map((h) => h.home)),
+    ];
+  }
+
   /**
    * The finished turns in a Codex thread's rollout file; skips reading and
    * parsing the file whenever its mtime and size haven't changed.

@@ -313,6 +313,11 @@ export class TerminalContinue {
     return catchUpFromVsCodeHeld(this.core, this.sessions, id);
   }
 
+  /** Configured Codex home folders for lock-file checks. */
+  codexHomes() {
+    return this.sessions.codexHomes();
+  }
+
   /** The threads carrying on the session, archived or not. */
   private threadsOf(
     projectId: string,

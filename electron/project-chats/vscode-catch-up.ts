@@ -2,6 +2,7 @@ import type { ChatMessage, ProjectChat } from "../../shared/projects";
 import { sharedWithVsCode } from "../../shared/terminal-sessions";
 import type { TerminalSessions } from "../terminal-sessions";
 import type { CodexTurn } from "../terminal-sessions/codex";
+import { codexLockState } from "../vscode-bridge";
 import type { ChatCore } from "./core";
 import { sessionFor } from "./sessions";
 
@@ -53,12 +54,31 @@ export async function catchUpFromVsCodeHeld(
     })),
   );
   const last = added.at(-1);
-  if (!last) return 0;
+  if (!last) {
+    // If Codex's writer lock has already cleared (e.g. VS Code was reloaded or
+    // closed), drop the lock reminder automatically without waiting for a send.
+    if (chat.vsCodeHeld) {
+      const state = await codexLockState(
+        await sessions.codexHomes(),
+        codexThread,
+      );
+      if (state === "clear") {
+        delete chat.vsCodeHeld;
+        await core.storage.save(chat);
+      }
+    }
+    return 0;
+  }
   chat.messages.push(...added);
   // Codex wrote these itself, so it has heard them; other agents haven't.
   sessionFor(chat, "codex").through = last.id;
-  // VS Code just wrote to the thread, so its extension likely holds the lock.
-  chat.vsCodeHeld = true;
+  // VS Code just wrote to the thread; mark held unless its lock already cleared.
+  const lockState = await codexLockState(
+    await sessions.codexHomes(),
+    codexThread,
+  );
+  if (lockState === "clear") delete chat.vsCodeHeld;
+  else chat.vsCodeHeld = true;
   chat.updated = Math.max(chat.updated, last.ended ?? last.created);
   await core.storage.save(chat);
   for (const message of added)
