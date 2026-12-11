@@ -8,8 +8,8 @@ export type ChatWay = "copy" | "original";
 
 const vsCodeCodexChats = fileSetting<ChatWay>({
   path: ["resume", "vscodeCodexChats"],
-  parse: (saved) => (saved === "original" ? "original" : "copy"),
-  serialize: (way) => (way === "copy" ? undefined : way),
+  parse: (saved) => (saved === "copy" ? "copy" : "original"),
+  serialize: (way) => (way === "original" ? undefined : way),
 });
 
 export const useVsCodeCodexChats = vsCodeCodexChats.use;

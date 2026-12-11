@@ -83,7 +83,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount());
-  act(() => setVsCodeCodexChats("copy"));
+  act(() => setVsCodeCodexChats("original"));
 });
 
 it("says the lookup failed instead of looking forever, and asks once", async () => {
@@ -113,8 +113,7 @@ it("lists a project's sessions on its own computer, which a worktree here can't 
   );
 });
 
-it("sends original only for VS Code Codex sessions when Continue the original is on", async () => {
-  act(() => setVsCodeCodexChats("original"));
+it("defaults to original for VS Code Codex sessions and respects copy when set", async () => {
   listed.mockResolvedValue([
     {
       provider: "codex",
@@ -156,4 +155,21 @@ it("sends original only for VS Code Codex sessions when Continue the original is
     { provider: "codex", session: "terminal-codex-01" },
     { provider: "claude", session: "vscode-claude-01" },
   ]);
+
+  // Continuing the original VS Code chat in a worktree is blocked.
+  await open(here, "worktree");
+  expect(resume.command("resume", "codex:vscode-codex-01")).toContain(
+    "Current checkout",
+  );
+  expect(continued).toHaveBeenCalledTimes(3);
+
+  // Switching to copy allows continuing in a worktree without `original`.
+  act(() => setVsCodeCodexChats("copy"));
+  await open(here, "worktree");
+  resume.command("resume", "codex:vscode-codex-01");
+  await act(() => new Promise((r) => setTimeout(r)));
+  expect(continued.mock.calls[3]?.[1]).toEqual({
+    provider: "codex",
+    session: "vscode-codex-01",
+  });
 });

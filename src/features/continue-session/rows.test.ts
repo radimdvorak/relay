@@ -71,23 +71,43 @@ it("matches typed words against the title, the agent and where it ran", () => {
   expect(ids("")).toHaveLength(4);
 });
 
-it("offers a VS Code Codex chat only the way Settings set", () => {
-  const rows = (chats: TerminalSession[], way: "copy" | "original") =>
-    sessionOptions(chats, "", "", "Relay", way).map((r) => [
-      r.value,
-      r.description,
-    ]);
+it("offers a VS Code Codex chat only the way Settings set, defaulting to original", () => {
+  const rows = (
+    chats: TerminalSession[],
+    way?: "copy" | "original",
+    worktreeBlocked = false,
+  ) =>
+    sessionOptions(
+      chats,
+      "",
+      worktreeBlocked ? "Continues in a new worktree · " : "",
+      "Relay",
+      way,
+      worktreeBlocked,
+    ).map((r) => [r.value, r.description]);
   const chat = session({ id: "c1", provider: "codex", vscode: true });
+  expect(rows([chat])).toEqual([
+    [
+      "codex:c1",
+      "Codex · 2h ago · 14 turns · from VS Code, continues the chat itself",
+    ],
+  ]);
   expect(rows([chat], "copy")).toEqual([
     [
       "codex:c1",
       "Codex · 2h ago · 14 turns · from VS Code, continues as a copy",
     ],
   ]);
-  expect(rows([chat], "original")).toEqual([
+  expect(rows([chat], "original", true)).toEqual([
     [
       "codex:c1",
-      "Codex · 2h ago · 14 turns · from VS Code, continues the chat itself",
+      "Pick Current checkout to continue the original · Codex · 2h ago · 14 turns · from VS Code, continues the chat itself",
+    ],
+  ]);
+  expect(rows([chat], "copy", true)).toEqual([
+    [
+      "codex:c1",
+      "Continues in a new worktree · Codex · 2h ago · 14 turns · from VS Code, continues as a copy",
     ],
   ]);
   // Only a copy in Relay: open it, or carry on the chat itself in a new thread.

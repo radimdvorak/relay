@@ -2,8 +2,13 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { FromTerminal } from "../../../shared/terminal-sessions";
 import { api } from "../../lib/api";
-import { setCodexVsCodeLink, ThreadVsCodeLink } from "./OpenInVsCode";
+import {
+  setCodexVsCodeLink,
+  ThreadVsCodeLink,
+  VsCodeLockStrip,
+} from "./OpenInVsCode";
 
 vi.mock("../../lib/api", () => ({
   api: { openThreadInVsCode: vi.fn(async () => {}) },
@@ -28,13 +33,18 @@ const show = (
   agent: "codex" | "claude",
   chatId?: string,
   hasCodexSession = true,
+  fromTerminal?: FromTerminal,
 ) =>
   act(() =>
     root.render(
       <ThreadVsCodeLink
         chat={
           chatId
-            ? { id: chatId, ...(hasCodexSession ? { hasCodexSession: true } : {}) }
+            ? {
+                id: chatId,
+                ...(hasCodexSession ? { hasCodexSession: true } : {}),
+                ...(fromTerminal ? { fromTerminal } : {}),
+              }
             : undefined
         }
         agent={agent}
@@ -42,7 +52,7 @@ const show = (
     ),
   );
 
-it("offers a Codex thread to VS Code only when Settings ask for it and Codex has a session", () => {
+it("offers a Codex thread to VS Code only when Settings ask for it, Codex has a session, and origin doesn't already show one", () => {
   show("codex", "t1");
   expect(container.textContent).toBe("");
   act(() => setCodexVsCodeLink(true));
@@ -50,6 +60,16 @@ it("offers a Codex thread to VS Code only when Settings ask for it and Codex has
   show("codex", "t1", false);
   expect(container.textContent).toBe("");
   show("claude", "t1");
+  expect(container.textContent).toBe("");
+  // VS Code-origin threads already show Open in VS Code in their origin divider.
+  show("codex", "t1", true, {
+    provider: "codex",
+    session: "s1",
+    how: "resumed",
+    open: false,
+    vscode: true,
+    through: "m1",
+  });
   expect(container.textContent).toBe("");
   // No thread yet: nothing to open.
   show("codex");
@@ -61,4 +81,33 @@ it("opens the thread in VS Code", async () => {
   show("codex", "t1");
   await act(async () => container.querySelector("button")!.click());
   expect(api.openThreadInVsCode).toHaveBeenCalledWith("t1");
+});
+
+it("warns about VS Code's writer lock while held and not running, and lets you dismiss it", () => {
+  act(() =>
+    root.render(
+      <VsCodeLockStrip chat={{ id: "t1", updated: 10, vsCodeHeld: true }} />,
+    ),
+  );
+  expect(container.textContent).toContain("Developer: Reload Window");
+
+  act(() => container.querySelector("button")!.click());
+  expect(container.textContent).toBe("");
+
+  // A new VS Code update brings the notice back; running hides it.
+  act(() =>
+    root.render(
+      <VsCodeLockStrip chat={{ id: "t1", updated: 20, vsCodeHeld: true }} />,
+    ),
+  );
+  expect(container.textContent).toContain("Developer: Reload Window");
+
+  act(() =>
+    root.render(
+      <VsCodeLockStrip
+        chat={{ id: "t1", updated: 20, vsCodeHeld: true, running: true }}
+      />,
+    ),
+  );
+  expect(container.textContent).toBe("");
 });

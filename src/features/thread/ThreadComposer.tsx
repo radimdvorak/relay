@@ -374,7 +374,7 @@ export function ThreadComposer({
           {scopeButtons}
           {notesChip}
           <StartedChip />
-          <ThreadVsCodeLink chat={chat} agent={conversation.agent} />
+          {!root && <ThreadVsCodeLink chat={chat} agent={conversation.agent} />}
           {agentBatch.length > 0 && (
             <ThreadSubagents
               chatId={chat?.id}

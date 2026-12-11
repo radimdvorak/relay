@@ -1,10 +1,12 @@
 import { memo, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { CodeXml, ExternalLink } from "lucide-react";
 import type { AgentProvider } from "../../../shared/agents";
 import type { ChatSummary } from "../../../shared/projects";
+import { opensInVsCode } from "../../../shared/terminal-sessions";
 import { errorMessage } from "../../../shared/error-message";
 import { api } from "../../lib/api";
 import { fileSetting } from "../../lib/settings-file";
+import "../handoff/waiting-strip.css";
 
 /** Whether every Codex thread offers Open in VS Code above its composer; off unless asked for. Kept in settings.json. */
 const codexLink = fileSetting<boolean>({
@@ -45,17 +47,24 @@ export function OpenInVsCode({
 
 /**
  * Open in VS Code at the right of the composer's row, on a Codex thread,
- * when Settings ask for it. Memoized: a streamed piece changes neither prop.
+ * when Settings ask for it and the thread's origin divider doesn't already
+ * show one. Memoized: a streamed piece changes neither prop.
  */
 export const ThreadVsCodeLink = memo(function ThreadVsCodeLink({
   chat,
   agent,
 }: {
-  chat?: Pick<ChatSummary, "id" | "hasCodexSession">;
+  chat?: Pick<ChatSummary, "id" | "fromTerminal" | "hasCodexSession">;
   agent?: AgentProvider;
 }) {
   const on = useCodexVsCodeLink();
-  if (!on || !chat?.id || agent !== "codex" || !chat.hasCodexSession)
+  if (
+    !on ||
+    !chat?.id ||
+    agent !== "codex" ||
+    !chat.hasCodexSession ||
+    opensInVsCode(chat)
+  )
     return null;
   return (
     <span className="thread-vscode-link">
@@ -63,3 +72,34 @@ export const ThreadVsCodeLink = memo(function ThreadVsCodeLink({
     </span>
   );
 });
+
+/**
+ * Quiet reminder above the composer when VS Code may still hold Codex's
+ * single-writer lock on this thread, so the user knows before hitting send.
+ */
+export function VsCodeLockStrip({
+  chat,
+}: {
+  chat: Pick<ChatSummary, "id" | "updated" | "vsCodeHeld" | "running">;
+}) {
+  const key = `${chat.id}:${chat.updated}`;
+  const [dismissedKey, setDismissedKey] = useState<string>();
+  if (!chat.vsCodeHeld || chat.running || dismissedKey === key) return null;
+  return (
+    <div className="waiting-strip settled" role="status">
+      <div className="waiting-strip-head">
+        <CodeXml size={15} />
+        <span className="waiting-strip-text">
+          <b>Open in VS Code</b>
+          <span>
+            {" "}
+            · run Developer: Reload Window in VS Code before sending here
+          </span>
+        </span>
+        <button type="button" onClick={() => setDismissedKey(key)}>
+          Dismiss
+        </button>
+      </div>
+    </div>
+  );
+}

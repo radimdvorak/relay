@@ -117,8 +117,8 @@ function chatsFromOtherApps(
         <Segmented<ChatWay>
           value={vsCodeCodexChats}
           options={[
-            ["copy", "Continue a copy"],
             ["original", "Continue the original"],
+            ["copy", "Continue a copy"],
           ]}
           onChange={setVsCodeCodexChats}
         />

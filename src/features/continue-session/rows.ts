@@ -39,14 +39,17 @@ function inRelay(session: TerminalSession) {
  * Relay only has a copy of starts a thread of its own when Settings ask
  * /resume to carry on the chat itself.
  */
-function opensItsThread(session: TerminalSession, way: ChatWay) {
+export function opensItsThread(session: TerminalSession, way: ChatWay) {
   if (!session.chatId) return false;
   const carriesOnTheChatItself = vsCodeCodexChat(session) && way === "original";
   return !(session.chatCopies && carriesOnTheChatItself);
 }
 
 /** The muted line under a session's title; `way` is how a VS Code Codex chat goes on. */
-export function sessionDetail(session: TerminalSession, way: ChatWay = "copy") {
+export function sessionDetail(
+  session: TerminalSession,
+  way: ChatWay = "original",
+) {
   return [
     agentName(session.provider),
     when(session.updated),
@@ -113,10 +116,18 @@ export function listingOptions(
   query: string,
   where: string,
   projectName: string,
-  way: ChatWay = "copy",
+  way: ChatWay = "original",
+  worktreeBlocked = false,
 ): CommandOption[] {
   if (lookup.sessions)
-    return sessionOptions(lookup.sessions, query, where, projectName, way);
+    return sessionOptions(
+      lookup.sessions,
+      query,
+      where,
+      projectName,
+      way,
+      worktreeBlocked,
+    );
   if (lookup.error)
     return [
       notice(FAILED, "Couldn't look for sessions", errorMessage(lookup.error)),
@@ -136,11 +147,20 @@ function sessionRow(
   session: TerminalSession,
   where: string,
   way: ChatWay,
+  worktreeBlocked: boolean,
 ): CommandOption {
+  const needsCheckout =
+    worktreeBlocked &&
+    way === "original" &&
+    vsCodeCodexChat(session) &&
+    !opensItsThread(session, way);
+  const lead = needsCheckout
+    ? "Pick Current checkout to continue the original · "
+    : where;
   return {
     value: sessionKey(session),
     label: session.title,
-    description: where + sessionDetail(session, way),
+    description: lead + sessionDetail(session, way),
     source: source(session),
     terminal: true,
   };
@@ -152,10 +172,11 @@ export function sessionOptions(
   query: string,
   where: string,
   projectName: string,
-  way: ChatWay = "copy",
+  way: ChatWay = "original",
+  worktreeBlocked = false,
 ): CommandOption[] {
   const found = matchingSessions(sessions, query).map((s) =>
-    sessionRow(s, where, way),
+    sessionRow(s, where, way, worktreeBlocked),
   );
   if (found.length || query) return found;
   return [

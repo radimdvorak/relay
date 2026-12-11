@@ -18,6 +18,7 @@ import {
   LOOKING,
   matchingSessions,
   NONE,
+  opensItsThread,
   sessionKey,
 } from "./rows";
 import { useVsCodeCodexChats, type ChatWay } from "./chat-way";
@@ -52,6 +53,22 @@ function whereItContinues(
   return "";
 }
 
+/** Why a specific picked session can't continue in the chosen workspace. */
+function sessionRefusal(
+  session: TerminalSession,
+  workspace: "checkout" | "worktree",
+  way: ChatWay,
+) {
+  const originalInWorktree =
+    workspace === "worktree" &&
+    way === "original" &&
+    vsCodeCodexChat(session) &&
+    !opensItsThread(session, way);
+  if (originalInWorktree)
+    return "Continuing the original VS Code chat needs Current checkout: pick Current checkout first, or switch to Continue a copy in Settings.";
+  return undefined;
+}
+
 /** What the main process is asked to carry on: the session, and whether as the VS Code chat itself. */
 const sessionPick = (session: TerminalSession, way: ChatWay) => ({
   provider: session.provider,
@@ -60,6 +77,22 @@ const sessionPick = (session: TerminalSession, way: ChatWay) => ({
     ? { original: true as const }
     : {}),
 });
+
+export interface ResumeCommandInput {
+  project: Project;
+  /** The thread whose composer settings the new thread starts from. */
+  settingsKey: string;
+  workspace: "checkout" | "worktree";
+  branch?: string;
+  /** A branch picked for the new worktree, which a session from the project folder can't go on. */
+  start?: WorktreeStart;
+  links?: LinkedFolder[];
+  /** A thread was made for the session. */
+  onContinued: (chat: ChatSummary) => Promise<void>;
+  /** The session already had a thread. */
+  onOpenThread: (chat: ChatSummary) => Promise<void>;
+  onError: (error: unknown) => void;
+}
 
 /**
  * `/resume`: carries on a Claude Code or Codex session run in a terminal, or
@@ -75,21 +108,7 @@ export function useResumeCommand({
   onContinued,
   onOpenThread,
   onError,
-}: {
-  project: Project;
-  /** The thread whose composer settings the new thread starts from. */
-  settingsKey: string;
-  workspace: "checkout" | "worktree";
-  branch?: string;
-  /** A branch picked for the new worktree, which a session from the project folder can't go on. */
-  start?: WorktreeStart;
-  links?: LinkedFolder[];
-  /** A thread was made for the session. */
-  onContinued: (chat: ChatSummary) => Promise<void>;
-  /** The session already had a thread. */
-  onOpenThread: (chat: ChatSummary) => Promise<void>;
-  onError: (error: unknown) => void;
-}) {
+}: ResumeCommandInput) {
   const listing = useSessionListing(project.id);
   const refusal = refusalFor(project, workspace, start);
   const vsCodeCodexChats = useVsCodeCodexChats();
@@ -128,6 +147,8 @@ export function useResumeCommand({
         list.find((s) => sessionKey(s) === typed) ??
         matchingSessions(list, typed)[0];
       if (!session) return `No session matches “${typed}”.`;
+      const blocked = sessionRefusal(session, workspace, vsCodeCodexChats);
+      if (blocked) return blocked;
       noteUsed("resume");
       void resume(session, vsCodeCodexChats).catch(onError);
       return true;
@@ -141,6 +162,7 @@ export function useResumeCommand({
         where,
         project.name,
         vsCodeCodexChats,
+        workspace === "worktree" && !refusal,
       );
     },
   };
