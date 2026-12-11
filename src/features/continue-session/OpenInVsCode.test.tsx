@@ -34,6 +34,7 @@ const show = (
   chatId?: string,
   hasCodexSession = true,
   fromTerminal?: FromTerminal,
+  openedInVsCode?: true,
 ) =>
   act(() =>
     root.render(
@@ -44,6 +45,7 @@ const show = (
                 id: chatId,
                 ...(hasCodexSession ? { hasCodexSession: true } : {}),
                 ...(fromTerminal ? { fromTerminal } : {}),
+                ...(openedInVsCode ? { openedInVsCode } : {}),
               }
             : undefined
         }
@@ -52,16 +54,10 @@ const show = (
     ),
   );
 
-it("offers a Codex thread to VS Code only when Settings ask for it, Codex has a session, and origin doesn't already show one", () => {
+it("offers Continue in VS Code above the composer on VS Code-linked threads and when Settings ask for it", () => {
   show("codex", "t1");
   expect(container.textContent).toBe("");
-  act(() => setCodexVsCodeLink(true));
-  expect(container.textContent).toBe("Open in VS Code");
-  show("codex", "t1", false);
-  expect(container.textContent).toBe("");
-  show("claude", "t1");
-  expect(container.textContent).toBe("");
-  // VS Code-origin threads already show Open in VS Code in their origin divider.
+  // VS Code-origin threads always show it, even when the global setting is off.
   show("codex", "t1", true, {
     provider: "codex",
     session: "s1",
@@ -70,6 +66,18 @@ it("offers a Codex thread to VS Code only when Settings ask for it, Codex has a 
     vscode: true,
     through: "m1",
   });
+  expect(container.textContent).toBe("Continue in VS Code");
+  expect(container.querySelector("svg")).not.toBeNull();
+  // Threads previously handed over to VS Code keep the button too.
+  show("codex", "t1", true, undefined, true);
+  expect(container.textContent).toBe("Continue in VS Code");
+  // Ordinary Codex threads only show it when Settings ask for it and a session exists.
+  act(() => setCodexVsCodeLink(true));
+  show("codex", "t1");
+  expect(container.textContent).toBe("Continue in VS Code");
+  show("codex", "t1", false);
+  expect(container.textContent).toBe("");
+  show("claude", "t1");
   expect(container.textContent).toBe("");
   // No thread yet: nothing to open.
   show("codex");

@@ -1,14 +1,14 @@
 import { memo, useState } from "react";
-import { CodeXml, ExternalLink } from "lucide-react";
 import type { AgentProvider } from "../../../shared/agents";
 import type { ChatSummary } from "../../../shared/projects";
 import { opensInVsCode } from "../../../shared/terminal-sessions";
 import { errorMessage } from "../../../shared/error-message";
 import { api } from "../../lib/api";
 import { fileSetting } from "../../lib/settings-file";
+import { VsCodeMark } from "../../ui/BrandIcons";
 import "../handoff/waiting-strip.css";
 
-/** Whether every Codex thread offers Open in VS Code above its composer; off unless asked for. Kept in settings.json. */
+/** Whether every Codex thread offers Continue in VS Code above its composer; off unless asked for. Kept in settings.json. */
 const codexLink = fileSetting<boolean>({
   path: ["threads", "openInVsCode"],
   parse: (saved) => saved === true,
@@ -25,10 +25,12 @@ export const setCodexVsCodeLink = codexLink.set;
  */
 export function OpenInVsCode({
   chatId,
-  icon = false,
+  logo = false,
+  label = "Open in VS Code",
 }: {
   chatId: string;
-  icon?: boolean;
+  logo?: boolean;
+  label?: string;
 }) {
   const [failed, setFailed] = useState<string>();
   const open = () => {
@@ -39,36 +41,36 @@ export function OpenInVsCode({
   };
   return (
     <button type="button" className="text-button" title={failed} onClick={open}>
-      {icon && <ExternalLink size={12} />}
-      {failed ? "Couldn't open VS Code" : "Open in VS Code"}
+      {logo && <VsCodeMark size={13} />}
+      {failed ? "Couldn't open VS Code" : label}
     </button>
   );
 }
 
 /**
- * Open in VS Code at the right of the composer's row, on a Codex thread,
- * when Settings ask for it and the thread's origin divider doesn't already
- * show one. Memoized: a streamed piece changes neither prop.
+ * Continue in VS Code at the right of the composer's row: always shown on
+ * threads already linked to VS Code (the origin divider scrolls out of sight),
+ * and on every Codex thread when Settings ask for it.
  */
 export const ThreadVsCodeLink = memo(function ThreadVsCodeLink({
   chat,
   agent,
 }: {
-  chat?: Pick<ChatSummary, "id" | "fromTerminal" | "hasCodexSession">;
+  chat?: Pick<
+    ChatSummary,
+    "id" | "fromTerminal" | "hasCodexSession" | "openedInVsCode"
+  >;
   agent?: AgentProvider;
 }) {
   const on = useCodexVsCodeLink();
-  if (
-    !on ||
-    !chat?.id ||
-    agent !== "codex" ||
-    !chat.hasCodexSession ||
-    opensInVsCode(chat)
-  )
-    return null;
+  if (!chat?.id) return null;
+  const linked =
+    opensInVsCode(chat) || (!!chat.openedInVsCode && !!chat.hasCodexSession);
+  const optedIn = on && agent === "codex" && !!chat.hasCodexSession;
+  if (!linked && !optedIn) return null;
   return (
     <span className="thread-vscode-link">
-      <OpenInVsCode chatId={chat.id} icon />
+      <OpenInVsCode chatId={chat.id} label="Continue in VS Code" logo />
     </span>
   );
 });
@@ -88,12 +90,12 @@ export function VsCodeLockStrip({
   return (
     <div className="waiting-strip settled" role="status">
       <div className="waiting-strip-head">
-        <CodeXml size={15} />
+        <VsCodeMark size={14} />
         <span className="waiting-strip-text">
-          <b>Open in VS Code</b>
+          <b>Thread is open in VS Code</b>
           <span>
             {" "}
-            · run Developer: Reload Window in VS Code before sending here
+            · run Developer: Reload Window there before sending here
           </span>
         </span>
         <button type="button" onClick={() => setDismissedKey(key)}>
