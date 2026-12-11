@@ -114,6 +114,7 @@ export class TerminalSessions {
   private names = new FileCache<Map<string, string>>();
   private codexFiles = new Map<string, string>();
   private turns = new FileCache<CodexTurn[]>();
+  private resolvedCwds = new Map<string, Promise<string | undefined>>();
 
   constructor(
     /** Each agent's usual home first, then its accounts' own folders. */
@@ -327,11 +328,26 @@ export class TerminalSessions {
       for (const { file, origin } of checked)
         if (
           (origin?.terminal || origin?.app || origin?.vscode) &&
-          sessionFolderMatches(roots, origin.cwd)
+          (await this.folderMatches(roots, origin.cwd))
         )
           out.push({ file, origin });
     }
     return out.slice(0, most);
+  }
+
+  /**
+   * Matches a session's folder directly, or via its realpath when the session
+   * was opened through a symlink (such as `/tmp` on macOS).
+   */
+  private async folderMatches(roots: Set<string>, cwd: string) {
+    if (sessionFolderMatches(roots, cwd)) return true;
+    let pending = this.resolvedCwds.get(cwd);
+    if (!pending) {
+      pending = real(cwd);
+      this.resolvedCwds.set(cwd, pending);
+    }
+    const resolved = await pending;
+    return !!resolved && sessionFolderMatches(roots, resolved);
   }
 
   private async origin(file: File): Promise<Origin> {

@@ -524,3 +524,18 @@ it("skips re-parsing a Codex rollout in codexThreadTurns until the file changes"
   ).toEqual(["turn-0", "turn-1"]);
   expect(codexTurns).toHaveBeenCalledTimes(2);
 });
+
+it("finds sessions whose cwd goes through a symlink to the project folder", async () => {
+  const alias = join(dir, "repo-link");
+  await symlink(repo, alias);
+  await writeCodexSession(codex, alias, "x-symlink-01", turns, {
+    originator: "codex_vscode",
+  });
+  const sessions = new TerminalSessions(homes());
+  expect((await sessions.list(repo)).map((r) => r.id)).toEqual([
+    "x-symlink-01",
+  ]);
+  expect(
+    await sessions.find(repo, { provider: "codex", session: "x-symlink-01" }),
+  ).toMatchObject({ id: "x-symlink-01", vscode: true });
+});
