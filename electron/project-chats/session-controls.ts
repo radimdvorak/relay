@@ -1,4 +1,5 @@
 import type { ProjectChat } from "../../shared/projects";
+import { sharedWithVsCode } from "../../shared/terminal-sessions";
 import type { ChatCore } from "./core";
 import { assertHere } from "./handoff";
 import { reloadSessions } from "./session-reload";
@@ -32,8 +33,11 @@ function handOverCodex(core: ChatCore, id: string) {
     if (!codexThread)
       throw new Error("This thread has no Codex conversation to open.");
     await core.sessions.letGo(id, "codex");
-    if (!chat.openedInVsCode) {
+    const newlyShared = !sharedWithVsCode(chat);
+    if (newlyShared) chat.vsCodeSince = Date.now();
+    if (!chat.openedInVsCode || !chat.vsCodeHeld || newlyShared) {
       chat.openedInVsCode = true;
+      chat.vsCodeHeld = true;
       await core.storage.save(chat);
     }
     return codexThread;

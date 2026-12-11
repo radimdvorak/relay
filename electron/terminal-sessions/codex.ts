@@ -304,8 +304,8 @@ export function codexTranscript(
     if (payload.type !== "item_completed") continue;
     const item = payload.item ?? {};
     if (item.type === "UserMessage") {
-      transcript.prompt(codexText(item.content) || "(empty message)", at);
-      turn = payload.turn_id;
+      turn = typeof payload.turn_id === "string" ? payload.turn_id : undefined;
+      transcript.prompt(codexText(item.content) || "(empty message)", at, turn);
       continue;
     }
     if (payload.turn_id !== turn) continue;

@@ -9,6 +9,7 @@ import type { codexHelperSandbox } from "./codex-helper-sandbox";
 import type { CodexPolicy } from "./codex-policy";
 import {
   configReadSchema,
+  threadReadNameSchema,
   threadStartedSchema,
   type CodexThreadStarted,
 } from "./codex-schemas";
@@ -155,19 +156,45 @@ function threadCall(
   );
 }
 
+/** What Codex currently calls `threadId`, or undefined if unavailable. */
+async function readCodexThreadName(
+  transport: CodexTransport,
+  threadId: string,
+) {
+  const response = await transport
+    .call(
+      "thread/read",
+      { threadId, includeTurns: false },
+      threadReadNameSchema,
+    )
+    .catch(() => undefined);
+  return response?.thread.name?.trim() || undefined;
+}
+
 /**
  * Names the thread for VS Code and the Codex app, which list it, once per
  * name its server hears. Only a label there: a Codex without names still
- * runs the turn.
+ * runs the turn. Preserves any name the user set directly in VS Code.
  */
 async function nameThread(
   transport: CodexTransport,
   connection: CodexConnection,
   threadId: string,
   session: AgentOptions["session"],
+  currentName?: string,
 ) {
   const name = session?.name;
   if (!name || connection.threadName === name) return;
+  // On an existing thread, check whether Codex already has a name Relay didn't set.
+  if (session.id) {
+    const existing =
+      currentName?.trim() ||
+      (await readCodexThreadName(transport, threadId));
+    if (existing && existing !== session.named) {
+      connection.threadName = name;
+      return;
+    }
+  }
   const named = await transport
     .request("thread/name/set", { threadId, name })
     .then(
@@ -186,7 +213,13 @@ async function startThread(
   settings: object,
 ) {
   const started = await threadCall(transport, options, settings);
-  await nameThread(transport, connection, started.thread.id, options.session);
+  await nameThread(
+    transport,
+    connection,
+    started.thread.id,
+    options.session,
+    started.thread.name ?? undefined,
+  );
   return started;
 }
 

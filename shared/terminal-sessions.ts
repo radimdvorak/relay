@@ -60,6 +60,21 @@ export const vsCodeCodexChat = (
   session: Pick<TerminalSession, "provider" | "vscode">,
 ) => session.provider === "codex" && !!session.vscode;
 
+/** Whether the thread carries on a VS Code Codex chat itself, not a copy of it. */
+export const carriesVsCodeCodexChat = (from: FromTerminal | undefined) =>
+  !!from && vsCodeCodexChat(from) && from.how === "resumed";
+
+/**
+ * Whether this thread's Codex conversation is shared with VS Code: either it
+ * carries on a VS Code chat itself, or Relay handed it over via Open in VS Code.
+ */
+export function sharedWithVsCode(thread: {
+  fromTerminal?: FromTerminal;
+  openedInVsCode?: true;
+}) {
+  return carriesVsCodeCodexChat(thread.fromTerminal) || !!thread.openedInVsCode;
+}
+
 /**
  * Whether VS Code can open the thread's Codex conversation: it carries on a
  * VS Code Codex chat and already has a Codex session of its own (the original
@@ -81,7 +96,7 @@ export function catchesUpFromVsCode(thread: {
   openedInVsCode?: true;
 }) {
   return (
-    opensInVsCode(thread) ||
+    carriesVsCodeCodexChat(thread.fromTerminal) ||
     (!!thread.openedInVsCode && !!thread.hasCodexSession)
   );
 }

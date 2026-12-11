@@ -13,7 +13,7 @@ import {
 } from "../../shared/projects";
 import { accountFor } from "../agents/accounts";
 import { threadTerminals } from "../terminal/thread-terminals";
-import { archiveCodexThread } from "./codex-archive";
+import { archiveCodexThread, queueCodexArchive } from "./codex-archive";
 import type { ChatCore } from "./core";
 import type { Councils } from "./councils";
 import { assertHere, awaitsReturn } from "./handoff";
@@ -28,14 +28,11 @@ export class ThreadTriage {
     private councils: Councils,
   ) {}
 
-  /** Serializes archive changes with sends and other moves of the thread. */
+  /** Settle/snooze/archive only change sidebar visibility; Codex mirroring runs best-effort after save. */
   triage(id: string, triage: ChatTriage) {
     if (triage.kind === "archive")
-      return this.core.control(id, () =>
-        this.archive(id, !!triage.dropWorktree),
-      );
-    if (triage.kind === "restore")
-      return this.core.control(id, () => this.restore(id, triage));
+      return this.archive(id, !!triage.dropWorktree);
+    if (triage.kind === "restore") return this.restore(id, triage);
     return this.triageActivity(id, triage);
   }
 
@@ -95,10 +92,10 @@ export class ThreadTriage {
   private async archive(id: string, dropWorktree: boolean) {
     const chat = await this.core.storage.load(id);
     this.refuseWhileGoing(chat, "archiving");
-    await this.archiveInCodex(chat, true);
     const archivedAt = Date.now();
     chat.archivedAt = archivedAt;
     await this.core.storage.save(chat);
+    this.syncCodexArchive(id, true);
     // A teardown can take minutes; the thread is archived meanwhile.
     void this.core
       .control(id, () => this.dropLanded(id, archivedAt, dropWorktree))
@@ -113,12 +110,12 @@ export class ThreadTriage {
     const chat = await this.core.storage.load(id);
     if (!sameTriageState(triageState(chat), triage.from))
       throw new Error("This thread changed since, so there's nothing to undo.");
-    const archived = !!triage.to.archivedAt;
-    if (archived !== !!chat.archivedAt)
-      await this.archiveInCodex(chat, archived);
+    const wasArchived = !!chat.archivedAt;
     const settled = chat.settledAt;
     setTriageState(chat, triage.to);
     await this.core.storage.save(chat);
+    if (!!chat.archivedAt !== wasArchived)
+      this.syncCodexArchive(id, !!chat.archivedAt);
     // Undoing a settle brings back the threads it settled along with it.
     if (settled && chat.settledAt !== settled)
       for (const child of await this.started(id))
@@ -129,10 +126,16 @@ export class ThreadTriage {
     return chatSummary(chat);
   }
 
-  /** Relay lets go before asking Codex to archive the conversation. */
-  private async archiveInCodex(chat: ProjectChat, archived: boolean) {
-    if (archived) await this.core.sessions.letGo(chat.id, "codex");
-    await archiveCodexThread(chat, archived);
+  /** Mirrors an archive change into Codex after Relay has saved, without blocking the user. */
+  private syncCodexArchive(id: string, archived: boolean) {
+    void queueCodexArchive(id, async () => {
+      const chat = await this.core.storage.load(id).catch(() => undefined);
+      if (!chat || !!chat.archivedAt !== archived) return;
+      if (archived && (this.core.active.has(id) || this.core.active.hasSide(id)))
+        return;
+      if (archived) await this.core.sessions.letGo(id, "codex");
+      await archiveCodexThread(chat, archived);
+    }).catch((e) => console.warn("Could not sync Codex archive:", e));
   }
 
   /**
@@ -160,7 +163,9 @@ export class ThreadTriage {
         await this.core.storage.remove(thread);
         // Archive rather than delete so work continued in VS Code stays recoverable.
         if (!thread.archivedAt)
-          void archiveCodexThread(thread, true).catch((e) =>
+          void queueCodexArchive(thread.id, () =>
+            archiveCodexThread(thread, true),
+          ).catch((e) =>
             console.warn(
               "Could not archive a deleted thread's Codex conversation:",
               e,

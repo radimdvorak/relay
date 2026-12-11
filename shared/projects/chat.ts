@@ -92,6 +92,8 @@ export interface ProjectChat extends ChatSummary {
   notes?: ThreadNote[];
   /** The computer it was handed to, readied for it; see shared/handoff. */
   setup?: ThreadSetup;
+  /** Local: when Relay first handed this Codex thread to VS Code, so earlier turns aren't re-imported. */
+  vsCodeSince?: number;
 }
 
 /** An agent's session on a conversation, and the last message it heard there. */

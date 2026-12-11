@@ -19,6 +19,7 @@ import {
 } from "../../tests/fixtures/terminal-sessions";
 import { continuesAsCopy } from "../../shared/terminal-sessions";
 import { claudeSummary } from "./claude";
+import { codexTurns } from "./codex";
 import { ClaudeAppTitles } from "./claude-app";
 import { TerminalSessions, type SessionHome } from "./index";
 import { writeStoredCodexSession } from "../../tests/fixtures/codex-store";
@@ -26,6 +27,11 @@ import { writeStoredCodexSession } from "../../tests/fixtures/codex-store";
 vi.mock("./claude", async (actual) => {
   const real = await actual<typeof import("./claude")>();
   return { ...real, claudeSummary: vi.fn(real.claudeSummary) };
+});
+
+vi.mock("./codex", async (actual) => {
+  const real = await actual<typeof import("./codex")>();
+  return { ...real, codexTurns: vi.fn(real.codexTurns) };
 });
 
 let dir: string, repo: string, claude: string, codex: string;
@@ -37,6 +43,7 @@ beforeEach(async () => {
   codex = join(dir, "codex");
   await mkdir(repo);
   vi.mocked(claudeSummary).mockClear();
+  vi.mocked(codexTurns).mockClear();
 });
 
 afterEach(() => rm(dir, { recursive: true, force: true }));
@@ -490,4 +497,30 @@ it("finds Claude sessions of a folder whose name is decomposed on disk", async (
       session: "c-terminal-1",
     }),
   ).toMatchObject({ id: "c-terminal-1" });
+});
+
+it("skips re-parsing a Codex rollout in codexThreadTurns until the file changes", async () => {
+  await writeCodexSession(codex, repo, "x-cached-01", turns, {
+    originator: "codex_vscode",
+  });
+  const sessions = new TerminalSessions(homes());
+  expect(
+    (await sessions.codexThreadTurns("x-cached-01")).map((t) => t.id),
+  ).toEqual(["turn-0"]);
+  expect(
+    (await sessions.codexThreadTurns("x-cached-01")).map((t) => t.id),
+  ).toEqual(["turn-0"]);
+  expect(codexTurns).toHaveBeenCalledTimes(1);
+
+  await writeCodexSession(
+    codex,
+    repo,
+    "x-cached-01",
+    [...turns, { prompt: "Second", answer: "Second answer" }],
+    { originator: "codex_vscode" },
+  );
+  expect(
+    (await sessions.codexThreadTurns("x-cached-01")).map((t) => t.id),
+  ).toEqual(["turn-0", "turn-1"]);
+  expect(codexTurns).toHaveBeenCalledTimes(2);
 });

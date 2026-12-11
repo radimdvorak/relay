@@ -145,6 +145,8 @@ export interface ChatSummary {
   hasCodexSession?: true;
   /** Handed over to VS Code via Open in VS Code, so Relay catches up turns written there. */
   openedInVsCode?: true;
+  /** VS Code may currently hold Codex's single-writer lock on this thread until its window reloads. */
+  vsCodeHeld?: true;
   /** Opened to import this app's history with an agent; its agent gets the import tools. */
   importFrom?: ImportApp;
   /** An async question is still open: neither answered nor dismissed. It needs the user even while the agent continues. */

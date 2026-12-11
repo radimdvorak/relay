@@ -340,7 +340,7 @@ export class ProjectChats {
       queue: this.queue,
       compactions: this.compactions,
       councils: this.councils,
-    }, this.terminal);
+    });
   }
 
   /**

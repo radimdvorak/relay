@@ -18,7 +18,14 @@ import {
 } from "./claude";
 import { ClaudeAppTitles } from "./claude-app";
 import { claudeOpen } from "./claude-open";
-import { codexHistory, codexNames, codexOrigin, codexSummary } from "./codex";
+import {
+  codexHistory,
+  codexNames,
+  codexOrigin,
+  codexSummary,
+  codexTurns,
+  type CodexTurn,
+} from "./codex";
 import { storedCodexHistory, storedCodexSessions } from "./codex-store";
 import { FileCache, head } from "./scan";
 import { discoverSessionFolders } from "./discovery";
@@ -105,6 +112,8 @@ export class TerminalSessions {
   private origins = new FileCache<Origin>();
   private summaries = new FileCache<{ title: string; turns: number }>();
   private names = new FileCache<Map<string, string>>();
+  private codexFiles = new Map<string, string>();
+  private turns = new FileCache<CodexTurn[]>();
 
   constructor(
     /** Each agent's usual home first, then its accounts' own folders. */
@@ -168,15 +177,37 @@ export class TerminalSessions {
   }
 
   /**
-   * A Codex thread's file, by its id: among the last month's sessions first,
-   * then all of them, where an older chat carried on lives.
+   * A Codex thread's file, by its id: cached path first, then among the last
+   * month's sessions, then all of them, where an older chat carried on lives.
    */
-  async codexThreadFile(id: string) {
+  private async codexThreadStat(id: string) {
+    const cached = this.codexFiles.get(id);
+    if (cached) {
+      const s = await stat(cached).catch(() => undefined);
+      if (s?.isFile()) return { path: cached, mtime: s.mtimeMs, size: s.size };
+      this.codexFiles.delete(id);
+    }
     const only = { provider: "codex" as const, session: id };
     const [recent] = await this.files(new Set(), only);
-    if (recent) return recent.path;
-    const [older] = await this.files(new Set(), only, true);
-    return older?.path;
+    const found = recent ?? (await this.files(new Set(), only, true))[0];
+    if (!found) return undefined;
+    this.codexFiles.set(id, found.path);
+    return { path: found.path, mtime: found.mtime, size: found.size };
+  }
+
+  /** A Codex thread's file path, by its id. */
+  async codexThreadFile(id: string) {
+    return (await this.codexThreadStat(id))?.path;
+  }
+
+  /**
+   * The finished turns in a Codex thread's rollout file; skips reading and
+   * parsing the file whenever its mtime and size haven't changed.
+   */
+  async codexThreadTurns(id: string) {
+    const file = await this.codexThreadStat(id);
+    if (!file) return [];
+    return this.turns.get(file.path, (path) => codexTurns(path, id), file);
   }
 
   /** A listed session found again by its id, as it stands now; never by a path from the page. */

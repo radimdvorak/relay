@@ -23,8 +23,12 @@ import { turnOptions, type TurnOptions } from "./turn-options";
 import { TurnSnapshot } from "./turn-snapshot";
 import type { Fork, TurnRunnerHost, TurnState } from "./turn-state";
 import { errorMessage } from "../../shared/error-message";
-import { vsCodeCodexChat } from "../../shared/terminal-sessions";
-import { archiveCodexThread, relaysCodexThread } from "./codex-archive";
+import { sharedWithVsCode } from "../../shared/terminal-sessions";
+import {
+  archiveCodexThread,
+  queueCodexArchive,
+  relaysCodexThread,
+} from "./codex-archive";
 
 export type { TurnRunnerHost } from "./turn-state";
 
@@ -284,6 +288,7 @@ export class TurnRunner {
     answer,
     provider,
     point,
+    points,
   }: TurnState) {
     const done = answer.message;
     if (turn.kind === "compact") {
@@ -304,6 +309,7 @@ export class TurnRunner {
     if (done.status === "complete" && point && thread)
       done.forkPoint = { thread, at: point };
     if (point) done.agentTurn = point;
+    if (points && points.length > 1) done.agentTurns = points;
   }
 
   private async fail(
@@ -316,6 +322,7 @@ export class TurnRunner {
     const stopped = abort.signal.aborted;
     failed.status = stopped ? "cancelled" : "failed";
     if (t.point) failed.agentTurn = t.point;
+    if (t.points && t.points.length > 1) failed.agentTurns = t.points;
     if (stopped) delete failed.error;
     else await this.explainFailure(t, e);
     if (failed.status === "failed" && failed.compactedCold)
@@ -386,6 +393,8 @@ export class TurnRunner {
         sessionFor(chat, provider, replyTo).through = ended.id;
       if (turn.kind === "reply") turn.briefed?.();
     }
+    // Codex accepted the turn on the main conversation, so VS Code no longer holds the lock.
+    if (provider === "codex" && !replyTo && t.point) delete chat.vsCodeHeld;
     const carryOn = this.carryOnFolder(t);
     if (carryOn) queueCarryOn(chat, input, provider, carryOn);
     // A stopped answer ended when it was stopped, not when its agent let go.
@@ -415,13 +424,12 @@ export class TurnRunner {
   }
 
   private rearchive(id: string) {
-    // An Undo already waiting for this thread gets to restore it first.
-    void this.core
-      .control(id, async () => {
-        const chat = await this.core.storage.load(id);
-        if (chat.archivedAt) await archiveCodexThread(chat, true);
-      })
-      .catch((e) => console.warn("Could not rearchive a Codex thread:", e));
+    void queueCodexArchive(id, async () => {
+      await this.core.active.finished(id);
+      if (this.core.active.has(id) || this.core.active.hasSide(id)) return;
+      const chat = await this.core.storage.load(id).catch(() => undefined);
+      if (chat?.archivedAt) await archiveCodexThread(chat, true);
+    }).catch((e) => console.warn("Could not rearchive a Codex thread:", e));
   }
 }
 
@@ -434,12 +442,9 @@ function backToCodexArchive({ chat, provider, replyTo }: TurnState) {
 }
 
 /**
- * A Codex turn on the main conversation of a thread that carries on a VS Code
- * chat itself, which VS Code may want to write to next.
+ * A Codex turn on the main conversation of a thread shared with VS Code
+ * (resumed as the original chat or opened there), which VS Code may write to next.
  */
 function writesVsCodeChat({ chat, provider, replyTo }: TurnState) {
-  const from = chat.fromTerminal;
-  const carriesChatItself =
-    !!from && vsCodeCodexChat(from) && from.how === "resumed";
-  return carriesChatItself && provider === "codex" && !replyTo;
+  return sharedWithVsCode(chat) && provider === "codex" && !replyTo;
 }

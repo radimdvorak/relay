@@ -38,7 +38,7 @@ export class Transcript {
     private session: string,
   ) {}
 
-  prompt(text: string, at: number) {
+  prompt(text: string, at: number, turn?: string) {
     this.close();
     this.messages.push({
       id: randomUUID(),
@@ -48,6 +48,7 @@ export class Transcript {
       created: this.after(at),
       provider: this.provider,
       version: 1,
+      ...(turn && this.provider === "codex" ? { agentTurn: turn } : {}),
     });
   }
 
@@ -94,7 +95,9 @@ export class Transcript {
 
   /** The session can be cut here to hold the conversation up to the current answer. */
   canCut(at: string) {
-    if (this.answer) this.point = at;
+    if (!this.answer) return;
+    this.point = at;
+    if (this.provider === "codex") this.answer.agentTurn = at;
   }
 
   /** The current answer's turn finished; the session may be cut after it. */

@@ -101,20 +101,36 @@ it("archives the Codex thread Relay started along with its thread, and brings it
   );
 });
 
-it("keeps a thread visible while another app holds its Codex conversation", async () => {
+it("archives in Relay immediately even when another app holds its Codex conversation", async () => {
   const chat = await chats.create(projectId, { kind: "project" });
   await sendAndSettle(chat.id);
   vi.stubEnv("RELAY_FIXTURE_CODEX_ARCHIVE_BUSY", "1");
 
-  await expect(chats.triage(chat.id, { kind: "archive" })).rejects.toThrow(
-    "Reload the VS Code window",
-  );
-  expect((await chats.get(chat.id)).archivedAt).toBeUndefined();
-
-  vi.stubEnv("RELAY_FIXTURE_CODEX_ARCHIVE_BUSY", "");
-  await chats.triage(chat.id, { kind: "archive" });
+  const summary = await chats.triage(chat.id, { kind: "archive" });
+  expect(summary.archivedAt).toBeDefined();
   expect((await chats.get(chat.id)).archivedAt).toBeDefined();
-  expect((await calls()).filter((c) => c.archived)).toHaveLength(1);
+});
+
+it("restores an archived thread without waiting behind a slow worktree teardown", async () => {
+  const chat = await chats.create(projectId, { kind: "project" });
+  const open = triageState(await chats.get(chat.id));
+  let releaseTeardown!: () => void;
+  const teardown = new Promise<void>((resolve) => {
+    releaseTeardown = resolve;
+  });
+  vi.spyOn(chats.worktrees, "dropLanded").mockImplementation(() => teardown);
+
+  await chats.triage(chat.id, { kind: "archive" });
+  const archived = triageState(await chats.get(chat.id));
+
+  // Restore must resolve immediately even while worktree teardown holds core.control(id).
+  const restored = await chats.triage(chat.id, {
+    kind: "restore",
+    from: archived,
+    to: open,
+  });
+  expect(restored.archivedAt).toBeUndefined();
+  releaseTeardown();
 });
 
 it("brings back an archived Codex thread without adding another Relay suffix", async () => {

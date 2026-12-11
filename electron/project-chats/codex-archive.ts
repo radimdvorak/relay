@@ -1,8 +1,21 @@
 import { homedir } from "node:os";
 import type { ProjectChat } from "../../shared/projects";
 import { runAccount } from "../agents/accounts";
-import { CodexRequestError } from "../agents/codex/codex-transport";
 import { withAppServer } from "../agents/provider-commands";
+
+/** Serializes best-effort Codex archive calls per thread without holding its turn lock. */
+const pending = new Map<string, Promise<void>>();
+
+/** Runs `work` after any earlier Codex archive sync for `chatId`, never failing the caller. */
+export function queueCodexArchive(chatId: string, work: () => Promise<void>) {
+  const previous = pending.get(chatId) ?? Promise.resolve();
+  const next = previous.catch(() => {}).then(work);
+  const tracked = next.finally(() => {
+    if (pending.get(chatId) === tracked) pending.delete(chatId);
+  });
+  pending.set(chatId, tracked);
+  return next;
+}
 
 /**
  * The Codex conversation Relay started for the thread, which VS Code and the
@@ -16,8 +29,9 @@ export function relaysCodexThread(chat: ProjectChat) {
 }
 
 /**
- * Asks Codex to do `method` to the thread's conversation, on the account it
- * runs. An active writer must let go before Relay can change the archive.
+ * Best-effort sync to Codex on the account the thread runs. Never blocks or
+ * fails Relay's own archive/restore: if VS Code holds the lock, it logs and
+ * leaves Codex as it is.
  */
 async function askCodex(chat: ProjectChat, method: string, task: string) {
   const threadId = relaysCodexThread(chat);
@@ -31,14 +45,6 @@ async function askCodex(chat: ProjectChat, method: string, task: string) {
       { env },
     );
   } catch (error) {
-    if (
-      error instanceof CodexRequestError &&
-      /^thread [\w-]+ already has an active writer\b/i.test(error.errorMessage)
-    )
-      throw new Error(
-        "Another app has this Codex conversation open. Reload the VS Code window or close the conversation in the Codex app, then try again.",
-        { cause: error },
-      );
     console.warn(`Codex couldn't run ${method}:`, error);
   }
 }

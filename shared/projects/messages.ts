@@ -189,6 +189,8 @@ export interface ChatMessage {
   forkPoint?: ForkPoint;
   /** Local: the agent's own id for the turn this answer or prompt was, finished or not. */
   agentTurn?: string;
+  /** Local: every Codex turn id this answer ran through (e.g. a multi-turn `/goal`). */
+  agentTurns?: string[];
   /** Written in VS Code on the thread's own Codex conversation, and brought in from there. */
   writtenIn?: "vscode";
   /** Local: the turn failed because this agent's login is missing, expired or was revoked. */

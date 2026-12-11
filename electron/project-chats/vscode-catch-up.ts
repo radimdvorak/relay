@@ -1,7 +1,7 @@
 import type { ChatMessage, ProjectChat } from "../../shared/projects";
-import { vsCodeCodexChat } from "../../shared/terminal-sessions";
+import { sharedWithVsCode } from "../../shared/terminal-sessions";
 import type { TerminalSessions } from "../terminal-sessions";
-import { codexTurns, type CodexTurn } from "../terminal-sessions/codex";
+import type { CodexTurn } from "../terminal-sessions/codex";
 import type { ChatCore } from "./core";
 import { sessionFor } from "./sessions";
 
@@ -10,6 +10,7 @@ function knownTurns(chat: ProjectChat) {
   return new Set(
     chat.messages.flatMap((m) => [
       ...(m.agentTurn ? [m.agentTurn] : []),
+      ...(m.agentTurns ?? []),
       // Where a copy was cut: the last turn of the chat it brought over.
       ...(m.forkPoint ? [m.forkPoint.at] : []),
     ]),
@@ -17,27 +18,20 @@ function knownTurns(chat: ProjectChat) {
 }
 
 /**
- * The turns in a Codex conversation the thread hasn't got: those after the
- * last one it knows. A copy of an older Codex chat starts with that chat's
- * turns, copied with the time of the copy; turns from before the thread
- * began are the chat it brought over.
+ * Every finished Codex turn started after Relay began sharing the thread with
+ * VS Code that Relay hasn't already recorded, matched by turn id so a Relay
+ * turn running ahead of catch-up never drops an earlier VS Code turn.
  */
 function newTurns(turns: CodexTurn[], chat: ProjectChat) {
   const known = knownTurns(chat);
-  let after = 0;
-  turns.forEach((turn, i) => {
-    if (known.has(turn.id)) after = i + 1;
-  });
-  return turns
-    .slice(after)
-    .filter((turn) => turn.startedAt > chat.created && !known.has(turn.id));
+  const since = chat.vsCodeSince ?? chat.created;
+  return turns.filter((turn) => turn.startedAt > since && !known.has(turn.id));
 }
 
 /**
  * Catch-up for a caller that already holds the thread's control lock.
- * Skips threads that are answering, away on another computer, or copies
- * where Relay has not yet recorded a turn of its own (so pre-fork copied
- * turns cannot be re-imported as VS Code turns).
+ * Skips threads that are answering, away on another computer, or not shared
+ * with VS Code.
  */
 export async function catchUpFromVsCodeHeld(
   core: ChatCore,
@@ -47,16 +41,10 @@ export async function catchUpFromVsCodeHeld(
   if (core.active.has(id) || core.active.hasSide(id)) return 0;
   const chat = await core.storage.load(id);
   if (chat.sentTo) return 0;
-  const from = chat.fromTerminal;
-  const fromVsCode = !!from && vsCodeCodexChat(from);
   const codexThread = chat.sessions?.codex?.thread;
-  if (!codexThread || (!fromVsCode && !chat.openedInVsCode)) return 0;
-  const isCopy = fromVsCode && from.how !== "resumed";
-  const hasOwnTurn = chat.messages.some((m) => !!m.agentTurn);
-  if (isCopy && !hasOwnTurn) return 0;
-  const file = await sessions.codexThreadFile(codexThread);
-  if (!file) return 0;
-  const outside = newTurns(await codexTurns(file, codexThread), chat);
+  if (!codexThread || !sharedWithVsCode(chat)) return 0;
+  const turns = await sessions.codexThreadTurns(codexThread);
+  const outside = newTurns(turns, chat);
   const added: ChatMessage[] = outside.flatMap((turn) =>
     turn.messages.map((m) => ({
       ...m,
@@ -69,6 +57,8 @@ export async function catchUpFromVsCodeHeld(
   chat.messages.push(...added);
   // Codex wrote these itself, so it has heard them; other agents haven't.
   sessionFor(chat, "codex").through = last.id;
+  // VS Code just wrote to the thread, so its extension likely holds the lock.
+  chat.vsCodeHeld = true;
   chat.updated = Math.max(chat.updated, last.ended ?? last.created);
   await core.storage.save(chat);
   for (const message of added)
@@ -77,11 +67,10 @@ export async function catchUpFromVsCodeHeld(
 }
 
 /**
- * Brings into a thread that carries on a VS Code Codex chat the turns
- * written in VS Code on its Codex conversation since the thread began, so
- * the thread shows what its agent already knows. Nothing while Relay is
- * answering: Codex then holds the conversation for Relay alone. Answers how
- * many messages came in.
+ * Brings into a thread shared with VS Code the turns written in VS Code on its
+ * Codex conversation since sharing began, so the thread shows what its agent
+ * already knows. Nothing while Relay is answering: Codex then holds the
+ * conversation for Relay alone. Answers how many messages came in.
  */
 export function catchUpFromVsCode(
   core: ChatCore,

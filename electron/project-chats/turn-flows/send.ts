@@ -149,6 +149,8 @@ export class TurnSends {
     resumed = false,
     answer = true,
   ) {
+    if (!input.parentId && answer)
+      await this.core.catchUpVsCode?.(id).catch(() => {});
     const active = this.core.active.claim(id, input);
     try {
       const chat = await this.core.storage.load(id);

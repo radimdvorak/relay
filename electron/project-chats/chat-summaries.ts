@@ -59,6 +59,7 @@ export function chatSummary({
   carriedIds,
   notes,
   setup,
+  vsCodeSince,
   // Worked out below; a stale copy on the thread itself doesn't count.
   queueMark: _staleMark,
   notesMark: _staleNotesMark,

@@ -14,7 +14,7 @@ import { nextFindingNumber } from "../../shared/findings";
 import { latestReview } from "../../shared/deep-review";
 import { inertAntigravityCommands } from "../agents/antigravity";
 import {
-  vsCodeCodexChat,
+  sharedWithVsCode,
   type FromTerminal,
 } from "../../shared/terminal-sessions";
 
@@ -70,9 +70,7 @@ function findingsNoteFor(chat: ProjectChat, side: boolean, command: boolean) {
  */
 function promptOf(request: string, additions: string, chat: ProjectChat) {
   if (!request) return additions.trimStart();
-  const from = chat.fromTerminal;
-  const shownInVsCode = !!from && vsCodeCodexChat(from);
-  const alone = shownInVsCode && !additions.trim();
+  const alone = sharedWithVsCode(chat) && !additions.trim();
   return `${alone ? request : `My request: ${request}`}${additions}`.trimStart();
 }
 

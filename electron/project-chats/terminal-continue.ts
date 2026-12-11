@@ -47,7 +47,9 @@ export class TerminalContinue {
     private core: ChatCore,
     private worktrees: ThreadWorktrees,
     private sessions: TerminalSessions,
-  ) {}
+  ) {
+    this.core.catchUpVsCode = (id) => this.catchUpFromVsCodeHeld(id);
+  }
 
   async list(projectId: string): Promise<TerminalSession[]> {
     const root = await this.core.projects.root(projectId);
@@ -165,6 +167,10 @@ export class TerminalContinue {
       throw new Error("That session is no longer in this project's folder.");
     const importing = sourceRoot !== undefined;
     const original = !importing && !!pick.original && vsCodeCodexChat(session);
+    if (original && workspace === "worktree")
+      throw new Error(
+        "Continuing the original VS Code chat needs Current checkout so both apps stay in the same folder.",
+      );
     // Only a VS Code Codex chat can open beside an existing copy; anything else reuses it.
     if (!original) {
       const existing = this.continuedBy(projectId, session);
@@ -254,11 +260,12 @@ export class TerminalContinue {
         through: last.id,
       },
     };
-    if (!copy)
+    if (!copy) {
       chat.sessions = {
         [session.provider]: { thread: session.id, through: last.id },
       };
-    else if (cut) {
+      if (vsCodeCodexChat(session)) chat.vsCodeHeld = true;
+    } else if (cut) {
       last.forkPoint = cut.point;
       chat.forkedAt = last.id;
     }

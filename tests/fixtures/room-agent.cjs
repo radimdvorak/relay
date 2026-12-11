@@ -635,6 +635,16 @@ if (args.includes("--permission-prompt-tool")) {
     else if (m.method === "experimentalFeature/enablement/set") {
       record({ features: m.params.enablement });
       send({ id: m.id, result: {} });
+    } else if (m.method === "thread/read") {
+      send({
+        id: m.id,
+        result: {
+          thread: {
+            id: m.params.threadId,
+            name: process.env.RELAY_FIXTURE_CODEX_THREAD_NAME || null,
+          },
+        },
+      });
     } else if (m.method === "thread/name/set") {
       record({ provider: "codex", named: m.params });
       if (process.env.RELAY_FIXTURE_CODEX_NAME_ECHO)
@@ -704,10 +714,14 @@ if (args.includes("--permission-prompt-tool")) {
         return;
       }
       codexRelayUrl = m.params.config?.["mcp_servers.relay.url"];
+      const threadName =
+        m.method === "thread/resume"
+          ? process.env.RELAY_FIXTURE_CODEX_THREAD_NAME || null
+          : null;
       send({
         id: m.id,
         result: {
-          thread: { id: "fixture-thread" },
+          thread: { id: "fixture-thread", name: threadName },
           model: "fixture-model",
           activePermissionProfile: { id: "relay-one-off" },
         },

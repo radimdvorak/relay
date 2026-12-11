@@ -6,7 +6,7 @@ import type {
   ProjectChatSend,
 } from "../../shared/projects";
 import { linksInstructions, threadLinks } from "../../shared/projects";
-import { vsCodeCodexChat } from "../../shared/terminal-sessions";
+import { carriesVsCodeCodexChat } from "../../shared/terminal-sessions";
 import { goalChanged } from "../../shared/goal";
 import { advisorRoute } from "../../shared/advisor";
 import { agentRuntime } from "../agents";
@@ -102,11 +102,13 @@ export async function turnOptions(
       id: sessionId,
       fork: t.fork?.point,
       name: codexThreadName(t),
+      named: agentSession(chat, t.provider, t.replyTo).named,
       onNamed: (name: string) => {
         sessionFor(chat, t.provider, t.replyTo).named = name;
       },
       onPoint: (at: string) => {
         t.point = at;
+        if (!t.points?.includes(at)) (t.points ??= []).push(at);
       },
       onId: async (id: string) => {
         sessionFor(chat, t.provider, t.replyTo).thread = id;
@@ -123,10 +125,12 @@ export async function turnOptions(
  * the thread carries on itself keeps the name VS Code gave it.
  */
 function codexThreadName({ chat, provider, replyTo }: TurnState) {
-  const from = chat.fromTerminal;
-  const vsCodeChatItself =
-    !!from && vsCodeCodexChat(from) && from.how === "resumed";
-  if (provider !== "codex" || replyTo || vsCodeChatItself) return undefined;
+  if (
+    provider !== "codex" ||
+    replyTo ||
+    carriesVsCodeCodexChat(chat.fromTerminal)
+  )
+    return undefined;
   const title = chat.title.replace(/(?: \(Relay\))+$/, "");
   const name = `${title} (Relay)`;
   return agentSession(chat, provider, replyTo).named === name
