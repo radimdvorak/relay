@@ -335,6 +335,17 @@ it("reads limits on the project's computer, leaving out resets that would be spe
   ]);
 });
 
+it("reads limits a newer computer says more about", async () => {
+  const { call, remote } = withUsage(47);
+  const answer = call.getMockImplementation()!;
+  call.mockImplementation(async (method, ...args) => ({
+    ...(await answer(method, ...args)),
+    addedLater: true,
+  }));
+  const usage = await remote.providerUsage("pc", "codex", false);
+  expect(usage.windows).toHaveLength(1);
+});
+
 it("says an older computer needs an update to show its limits", async () => {
   const { call, remote } = withUsage(46);
   const usage = await remote.providerUsage("pc", "codex", false);

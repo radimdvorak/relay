@@ -168,7 +168,8 @@ export class RemoteProjects {
         windows: [],
         message: "Update Relay on the other computer to see its limits",
       };
-    return { ...providerUsageSchema.parse(usage), resets: null };
+    // A newer Relay there may say more than this one knows.
+    return { ...providerUsageSchema.strip().parse(usage), resets: null };
   }
 
   /** One of `computerCallMethods`, as the computer answers it for itself. */
