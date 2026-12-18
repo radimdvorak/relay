@@ -127,7 +127,9 @@ export class ComputerThreads {
    * the ones started here; and let go of once that computer stops naming
    * them. Under a lead only looked at (a peek) they're peeks too: the lead's
    * chat shows them, and Activity lists neither as a thread of yours. One
-   * pass per lead at a time, so an older list never lands after a newer one.
+   * in another project waits until the lead is written in, as following it
+   * adds its project here, or brings back one removed. One pass per lead at
+   * a time, so an older list never lands after a newer one.
    */
   followStarted(computerId: string, leadId: string, started: StartedThere[]) {
     const pass = (this.startedPasses.get(leadId) ?? Promise.resolve())
@@ -161,8 +163,10 @@ export class ComputerThreads {
         followed && listed(this.store, followed.chatId)?.startedBy;
       const listsNow = !!followed?.peek && !lead.sentTo?.peek;
       const placed = !!startedBy && !listsNow;
+      const addsProject = !followed && !thread.inLeadsProject;
+      const waitsForLead = !!lead.sentTo?.peek && addsProject;
       // A settled one is followed once it wakes.
-      return !placed && !thread.settled;
+      return !placed && !thread.settled && !waitsForLead;
     });
     if (!unplaced.length) return;
     // Asked for by id, as the computer's list leaves older ones out.
