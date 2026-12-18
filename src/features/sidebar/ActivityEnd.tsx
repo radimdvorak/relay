@@ -9,7 +9,10 @@ import { api } from "../../lib/api";
 import { useNow } from "../../lib/useNow";
 import { ErrorBox } from "../../ui/ui";
 import { ComputerThreadCard } from "../computer-threads/ComputerThreadCard";
-import type { ListedThread } from "../computer-threads/ComputerThreadRow";
+import {
+  needsYou,
+  type ListedThread,
+} from "../computer-threads/ComputerThreadRow";
 import { elsewhereFamilies } from "../computer-threads/elsewhere-families";
 import { useComputerThreads } from "../computer-threads/useComputerThreads";
 import { useOpenComputerThread } from "../computer-threads/useOpenComputerThread";
@@ -53,7 +56,7 @@ export function ActivityEnd({
   const card = (
     computer: ComputerThreads,
     thread: ListedThread,
-    place: { family?: ReactNode; compact?: boolean },
+    place: { family?: ReactNode; familyAsks?: boolean; compact?: boolean },
   ) => (
     <ComputerThreadCard
       key={`${computer.id}:${thread.id}`}
@@ -64,11 +67,14 @@ export function ActivityEnd({
       selected={!!openChatId && thread.here?.chatId === openChatId}
       opening={opening === thread.id}
       actions={
-        <TriageButtons
-          thread={thread}
-          compact={place.compact}
-          onTriage={(t) => triage.run(computer.id, thread.id, t)}
-        />
+        // A started thread waiting on you has none to offer.
+        !(place.compact && needsYou(thread)) && (
+          <TriageButtons
+            thread={thread}
+            compact={place.compact}
+            onTriage={(t) => triage.run(computer.id, thread.id, t)}
+          />
+        )
       }
       onOpen={() => open(computer.id, thread.id)}
     />
@@ -88,6 +94,7 @@ export function ActivityEnd({
                   family={{ started, open: shown, onFold: onToggle }}
                 />
               ),
+              familyAsks: started.some(needsYou),
             })}
             {shown && (
               <div className="sb-started">
@@ -117,7 +124,6 @@ function TriageButtons({
   onTriage: (triage: ChatTriage) => void;
 }) {
   const now = useNow(30_000);
-  const waitsOnYou = thread.waiting || thread.asking || thread.blocked;
   return (
     <>
       {!compact && (
@@ -126,7 +132,7 @@ function TriageButtons({
           onSnooze={(until) => onTriage({ kind: "snooze", until })}
         />
       )}
-      {!waitsOnYou && (
+      {!needsYou(thread) && (
         <button
           className={`sb-card-action ${compact ? "icon" : ""}`}
           aria-label={compact ? `Settle ${thread.title}` : undefined}
