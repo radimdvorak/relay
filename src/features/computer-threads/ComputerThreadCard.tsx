@@ -37,6 +37,8 @@ export function ComputerThreadCard({
   selected,
   opening,
   actions,
+  family = <span className="sb-thread-ref" />,
+  compact = false,
   onOpen,
 }: {
   thread: ListedThread;
@@ -47,6 +49,10 @@ export function ComputerThreadCard({
   opening: boolean;
   /** Its triage buttons, shown on hover as other cards' are. */
   actions: ReactNode;
+  /** The line of the threads its agent started, when it did. */
+  family?: ReactNode;
+  /** A started thread under its lead: no project or computer, which the lead's card says. */
+  compact?: boolean;
   onOpen: () => void;
 }) {
   // Its project here, once a thread here follows it, has the icon.
@@ -59,28 +65,42 @@ export function ComputerThreadCard({
     <div
       role="button"
       tabIndex={0}
-      className={["sb-card", selected && "selected", quiet && "dim"]
+      className={[
+        "sb-card",
+        selected && "selected",
+        quiet && "dim",
+        compact && "compact",
+      ]
         .filter(Boolean)
         .join(" ")}
       aria-busy={opening || undefined}
       onClick={onOpen}
       onKeyDown={rowKeys(onOpen)}
     >
-      <div className="sb-card-top">
-        <ProjectBadge project={badge} />
-        <span className="sb-card-name">
-          <span className="sb-card-project">{project}</span>
-        </span>
-        <CardState thread={thread} />
-        <div className="sb-card-actions">{actions}</div>
-      </div>
+      {!compact && (
+        <div className="sb-card-top">
+          <ProjectBadge project={badge} />
+          <span className="sb-card-name">
+            <span className="sb-card-project">{project}</span>
+          </span>
+          <CardState thread={thread} />
+          <div className="sb-card-actions">{actions}</div>
+        </div>
+      )}
       <span className="sb-card-title">{thread.title}</span>
       <div className="sb-card-meta">
-        <span className="sb-thread-ref" />
-        <span className="sb-card-where" title={`On ${computer}`}>
-          <Monitor size={11} />
-          {computer}
-        </span>
+        {family}
+        {compact ? (
+          <>
+            <CardState thread={thread} />
+            <div className="sb-card-actions">{actions}</div>
+          </>
+        ) : (
+          <span className="sb-card-where" title={`On ${computer}`}>
+            <Monitor size={11} />
+            {computer}
+          </span>
+        )}
       </div>
     </div>
   );

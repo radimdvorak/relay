@@ -4,7 +4,6 @@ import { Fragment, useRef, type CSSProperties } from "react";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
   Check,
-  ChevronDown,
   ChevronRight,
   GitPullRequest,
   RotateCcw,
@@ -22,7 +21,6 @@ import type { ActivityDraft } from "../composer/drafts";
 import { useBindings } from "../../lib/shortcuts";
 import { awayStopped } from "./useAwayViews";
 import {
-  familyLine,
   familySettled,
   type StartedFamilies,
 } from "../../../shared/started-families";
@@ -53,6 +51,7 @@ import { useActivityBranches } from "../../lib/activity-branches";
 import { CardShortcut } from "./CardShortcut";
 import { revealShelf, ShelfFloor } from "./PinnedShelves";
 import { ActivityEnd } from "./ActivityEnd";
+import { FamilyLine, type CardFamily } from "./FamilyLine";
 
 export function ActivityView({
   rows,
@@ -176,7 +175,11 @@ export function ActivityView({
           );
         })}
       </div>
-      <ActivityEnd quietHere={!sections.active.length && !unsent.length} />
+      <ActivityEnd
+        quietHere={!sections.active.length && !unsent.length}
+        folds={toggled}
+        onFold={fold}
+      />
       <Shelf
         kind="snoozed"
         label="Snoozed"
@@ -222,7 +225,7 @@ function ThreadCard({
   jump: KeyCombo | undefined;
   index: number;
   /** The threads its agent started, listed under it unless folded. */
-  family?: { started: ChatSummary[]; open: boolean; onFold: () => void };
+  family?: CardFamily<ChatSummary>;
   /** A started thread under its lead: no project line, its state beside the branch. */
   compact?: boolean;
 }) {
@@ -327,26 +330,7 @@ function ThreadCard({
               </span>
             )}
             {family ? (
-              <button
-                className="sb-card-family"
-                aria-expanded={family.open}
-                title={
-                  family.open
-                    ? "Fold the threads it started"
-                    : "Show the threads it started"
-                }
-                onClick={(e) => {
-                  e.stopPropagation();
-                  family.onFold();
-                }}
-              >
-                {family.open ? (
-                  <ChevronDown size={11} />
-                ) : (
-                  <ChevronRight size={11} />
-                )}
-                <span>{familyLine(family.started)}</span>
-              </button>
+              <FamilyLine family={family} />
             ) : draft ? (
               <DraftLine draftKey={draft.key} />
             ) : c.running && c.goal?.status === "active" ? (
