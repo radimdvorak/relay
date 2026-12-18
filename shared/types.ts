@@ -21,7 +21,7 @@ import type { WorkingTreeApi } from "./working-tree";
 import type { LanguageServersApi } from "./language-servers";
 import type { LocalHistoryApi } from "./local-history";
 import type { AISettings, ClaudeModel, CodexModel } from "./settings";
-import type { ProviderUsageApi } from "./provider-usage";
+import type { ProviderUsageApi } from "./provider-usage-api";
 import type { AgentProvider } from "./agents";
 import type { ReleaseNote, UpdateState } from "./updates";
 import type { DictationEngine, DictationState } from "./dictation";
