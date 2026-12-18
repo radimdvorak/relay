@@ -145,7 +145,7 @@ const unreadable: ProviderUsage = {
 describe("providerUsage for OpenCode", () => {
   it("reads Go's limits from the running service through the API method", async () => {
     await register(await start());
-    const api = providerUsageHandlers();
+    const api = providerUsageHandlers({} as never);
     const usage = (await api.providerUsage([
       "opencode",
       true,
@@ -169,7 +169,7 @@ describe("providerUsage for OpenCode", () => {
   });
 
   it("refuses an agent or account the API doesn't know", () => {
-    const api = providerUsageHandlers();
+    const api = providerUsageHandlers({} as never);
     expect(() => api.providerUsage(["not-an-agent"])).toThrow();
   });
 });

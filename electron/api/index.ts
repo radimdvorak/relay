@@ -96,7 +96,7 @@ export function createDispatch(
     previewHandlers(ctx),
     deviceHandlers(ctx),
     settingsHandlers(ctx),
-    providerUsageHandlers(),
+    providerUsageHandlers(ctx),
     phoneRemoteHandlers(ctx),
     settingsFileHandlers(ctx),
     readAloudHandlers(ctx),
