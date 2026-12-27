@@ -140,3 +140,65 @@ it("shows what a command printed beside its exit code, whatever the field", () =
     detail: "fatal: no remote",
   });
 });
+
+describe("Windows drive paths with a leading slash from ACP", () => {
+  it("normalizes read and edit paths from Antigravity on Windows, leaving POSIX alone", () => {
+    const readCall = {
+      toolCallId: "call_img",
+      kind: "read",
+      status: "completed",
+      title: "Read demo.png",
+      locations: [{ path: "/C:/Users/dev/AppData/Local/Temp/demo.png" }],
+      rawInput: { Path: "C:\\Users\\dev\\AppData\\Local\\Temp\\demo.png" },
+    };
+    expect(acpActivity(readCall, "win32")).toMatchObject({
+      kind: "read",
+      status: "complete",
+      label: "C:\\Users\\dev\\AppData\\Local\\Temp\\demo.png",
+    });
+    expect(acpActivity(readCall, "darwin")).toMatchObject({
+      label: "/C:/Users/dev/AppData/Local/Temp/demo.png",
+    });
+
+    const editCall = {
+      toolCallId: "call_edit",
+      kind: "edit",
+      status: "completed",
+      locations: [{ path: "/C:/Users/dev/proj/a.ts" }],
+      content: [
+        {
+          type: "diff",
+          path: "/C:/Users/dev/proj/a.ts",
+          oldText: "old",
+          newText: "new",
+        },
+      ],
+    };
+    expect(acpEdits(editCall, "win32")).toEqual(["C:\\Users\\dev\\proj\\a.ts"]);
+    expect(acpActivity(editCall, "win32")).toMatchObject({
+      kind: "file",
+      label: "C:\\Users\\dev\\proj\\a.ts",
+      written: [
+        {
+          kind: "swap",
+          path: "C:\\Users\\dev\\proj\\a.ts",
+          edits: [{ old: "old", new: "new" }],
+        },
+      ],
+    });
+  });
+
+  it("falls back to Antigravity's capitalized Path input when locations is absent", () => {
+    const call = {
+      toolCallId: "call_path",
+      kind: "read",
+      status: "completed",
+      title: "Read shot.png",
+      rawInput: { Path: "/C:/Users/dev/shot.png" },
+    };
+    expect(acpActivity(call, "win32")).toMatchObject({
+      kind: "read",
+      label: "C:\\Users\\dev\\shot.png",
+    });
+  });
+});

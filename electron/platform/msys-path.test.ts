@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { msysToWindows } from "./msys-path";
+import {
+  linkedFileOnDisk,
+  msysToWindows,
+  normalizeWindowsDrivePath,
+  slashDriveToWindows,
+} from "./msys-path";
 
 const temp = "C:\\Users\\lubom\\AppData\\Local\\Temp";
 
@@ -27,5 +32,55 @@ describe("msysToWindows", () => {
     expect(msysToWindows("/tmpfiles/shot.png", temp)).toBeNull();
     expect(msysToWindows("/usr/share/shot.png", temp)).toBeNull();
     expect(msysToWindows("/Users/lubom/shot.png", temp)).toBeNull();
+  });
+});
+
+describe("slashDriveToWindows", () => {
+  it("strips a leading slash before a Windows drive letter", () => {
+    expect(slashDriveToWindows("/C:/Users/lubom/shot.png")).toBe(
+      "C:\\Users\\lubom\\shot.png",
+    );
+
+    expect(slashDriveToWindows("/d:/renders/a b.png")).toBe(
+      "D:\\renders\\a b.png",
+    );
+
+    expect(slashDriveToWindows("/C:\\Users\\lubom\\shot.png")).toBe(
+      "C:\\Users\\lubom\\shot.png",
+    );
+
+    expect(slashDriveToWindows("/C:/")).toBe("C:\\");
+  });
+
+  it("leaves non-drive and bare-drive paths alone", () => {
+    expect(slashDriveToWindows("C:\\Users\\shot.png")).toBeNull();
+    expect(slashDriveToWindows("/c/Users/shot.png")).toBeNull();
+    expect(slashDriveToWindows("/C:")).toBeNull();
+    expect(slashDriveToWindows("/Users/lubom/shot.png")).toBeNull();
+  });
+});
+
+describe("normalizeWindowsDrivePath", () => {
+  it("normalizes leading-slash drive paths only on Windows", () => {
+    expect(
+      normalizeWindowsDrivePath("/C:/Users/lubom/shot.png", "win32"),
+    ).toBe("C:\\Users\\lubom\\shot.png");
+
+    expect(
+      normalizeWindowsDrivePath("/C:/Users/lubom/shot.png", "darwin"),
+    ).toBe("/C:/Users/lubom/shot.png");
+
+    expect(
+      normalizeWindowsDrivePath("/C:/Users/lubom/shot.png", "linux"),
+    ).toBe("/C:/Users/lubom/shot.png");
+  });
+});
+
+describe("linkedFileOnDisk", () => {
+  it("translates leading-slash drive paths on Windows", async () => {
+    const raw = "/C:/Users/lubom/shot.png";
+    expect(await linkedFileOnDisk(raw)).toBe(
+      process.platform === "win32" ? "C:\\Users\\lubom\\shot.png" : raw,
+    );
   });
 });

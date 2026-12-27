@@ -1,6 +1,7 @@
 import type { AgentActivity } from "../../../shared/projects";
 import { keptSteps, type ChecklistStep } from "../../../shared/agent-checklist";
 import { foundNothing } from "../../../shared/call-actions";
+import { normalizeWindowsDrivePath } from "../../platform/msys-path";
 import { patchPaths } from "../activity";
 import { acpWritten } from "../written-code";
 import type { AcpToolCall } from "./protocol";
@@ -92,14 +93,44 @@ const patchOf = (call: Partial<AcpToolCall>) =>
   rawField(call.rawInput, "patchText", "patch", "input");
 
 /** Every file a call writes, from its diffs and, for edit kinds, its locations. */
-export function acpEdits(call: Partial<AcpToolCall>): string[] {
+export function acpEdits(
+  call: Partial<AcpToolCall>,
+  platform: NodeJS.Platform = process.platform,
+): string[] {
   const paths = new Set<string>();
+  const add = (raw: string) => paths.add(normalizeWindowsDrivePath(raw, platform));
   for (const item of call.content ?? [])
-    if (item.type === "diff" && item.path) paths.add(item.path);
+    if (item.type === "diff" && item.path) add(item.path);
   if (call.kind && editKinds.has(call.kind))
-    for (const location of call.locations ?? []) paths.add(location.path);
-  for (const path of patchPaths(patchOf(call))) paths.add(path);
+    for (const location of call.locations ?? []) add(location.path);
+  for (const path of patchPaths(patchOf(call))) add(path);
   return [...paths];
+}
+
+function activityKind(
+  call: Partial<AcpToolCall>,
+  patched: string[],
+  command: string,
+  tool: string,
+): AgentActivity["kind"] {
+  const mapped = kinds[call.kind ?? ""];
+  if (mapped) return mapped;
+  if (patched.length) return "file";
+  if (command && shellTools.has(tool)) return "command";
+  return "tool";
+}
+
+function activityPath(
+  call: Partial<AcpToolCall>,
+  patched: string[],
+  platform: NodeJS.Platform,
+) {
+  const direct =
+    call.locations?.[0]?.path ||
+    rawField(call.rawInput, "Path", "path", "file_path", "filePath");
+  if (direct) return normalizeWindowsDrivePath(direct, platform);
+  if (patched.length > 1) return `${patched[0]} +${patched.length - 1} more`;
+  return patched[0];
 }
 
 /**
@@ -108,24 +139,16 @@ export function acpEdits(call: Partial<AcpToolCall>): string[] {
  */
 export function acpActivity(
   call: Partial<AcpToolCall> & { toolCallId: string },
+  platform: NodeJS.Platform = process.platform,
 ): AgentActivity {
   const command = rawField(call.rawInput, "command", "cmd", "CommandLine");
   const tool =
     /^([\w.-]+)(?::|$)/.exec(call.title ?? "")?.[1]?.toLowerCase() ?? "";
-  const patched = patchPaths(patchOf(call));
-  const kind =
-    kinds[call.kind ?? ""] ??
-    (patched.length
-      ? "file"
-      : command && shellTools.has(tool)
-        ? "command"
-        : "tool");
-  const path =
-    call.locations?.[0]?.path ??
-    (rawField(call.rawInput, "path", "file_path", "filePath") ||
-      (patched.length > 1
-        ? `${patched[0]} +${patched.length - 1} more`
-        : patched[0]));
+  const patched = patchPaths(patchOf(call)).map((p) =>
+    normalizeWindowsDrivePath(p, platform),
+  );
+  const kind = activityKind(call, patched, command, tool);
+  const path = activityPath(call, patched, platform);
   const label =
     (kind === "command" && command) ||
     (kind === "file" && path) ||
@@ -140,7 +163,7 @@ export function acpActivity(
   const searchedEmpty = foundNothing(command, exitCode);
   const failedByExit =
     status === "complete" && exitCode !== 0 && !searchedEmpty;
-  const written = acpWritten(call.content ?? []);
+  const written = acpWritten(call.content ?? [], platform);
   return {
     id: call.toolCallId.slice(0, 180),
     kind,
