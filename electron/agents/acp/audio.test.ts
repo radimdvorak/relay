@@ -213,3 +213,63 @@ it("points Antigravity at attached audio paths via read_file and auto-approves r
     .map((m) => m.result.outcome.optionId);
   expect(replies).toEqual(["allow", "deny", "deny"]);
 });
+
+it.runIf(process.platform === "win32")(
+  "auto-approves reading an attached clip when Antigravity reports a leading-slash Windows drive path",
+  async () => {
+    const clipDir = await realpath(await mkdtemp(join(tmpdir(), "relay-clip-")));
+    const clipPath = join(clipDir, "voice.wav");
+    await writeFile(clipPath, wavHeader);
+    // Mixed drive-letter case: lowercase saved attachment vs uppercase slash-drive location.
+    const lowercaseClip = clipPath.replace(/^[A-Z]:/, (d) => d.toLowerCase());
+    const slashDriveClip = `/${clipPath.replace(/^[a-z]:/, (d) => d.toUpperCase()).replaceAll("\\", "/")}`;
+    const allowOrDeny = [
+      { optionId: "allow", name: "Allow", kind: "allow_once" },
+      { optionId: "deny", name: "Deny", kind: "reject_once" },
+    ];
+    const { acp, root, sent } = await fixtureAgent(
+      {
+        audio: false,
+        turn: [
+          {
+            ask: {
+              toolCall: {
+                toolCallId: "read-clip-slash",
+                name: "read_file",
+                kind: "read",
+                title: "Read voice.wav",
+                rawInput: { Path: lowercaseClip },
+                locations: [{ path: slashDriveClip }],
+              },
+              options: allowOrDeny,
+            },
+          },
+          {
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: "Listened." },
+            },
+          },
+        ],
+      },
+      { readsAudioFiles: true },
+    );
+    const onRequest = vi.fn();
+
+    const answer = await runAcp(
+      acp,
+      options(root, {
+        runtimeMode: "approval-required",
+        audio: [{ path: lowercaseClip, mimeType: "audio/wav" }],
+        onRequest,
+      }),
+    );
+
+    expect(answer).toBe("Listened.");
+    expect(onRequest).not.toHaveBeenCalled();
+    const replies = (await sent())
+      .filter((m) => m.method === undefined && m.result?.outcome)
+      .map((m) => m.result.outcome.optionId);
+    expect(replies).toEqual(["allow"]);
+  },
+);

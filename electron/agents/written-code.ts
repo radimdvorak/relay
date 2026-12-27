@@ -3,6 +3,7 @@
 import type { WrittenCode } from "../../shared/projects";
 import { writtenByCommand } from "../../shared/call-actions";
 import { capWritten } from "../../shared/written-code";
+import { normalizeWindowsDrivePath } from "../platform/msys-path";
 
 const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 
@@ -57,12 +58,16 @@ export function codexWritten(changes: unknown[]): WrittenCode[] {
 }
 
 /** An ACP call's diffs: a new file whole, a changed one as the passage it swapped. */
-export function acpWritten(content: { type: string; path?: string | null; oldText?: string | null; newText?: string | null }[]): WrittenCode[] {
+export function acpWritten(
+  content: { type: string; path?: string | null; oldText?: string | null; newText?: string | null }[],
+  platform: NodeJS.Platform = process.platform,
+): WrittenCode[] {
   return capWritten(
     content.flatMap((item): WrittenCode[] => {
       if (item.type !== "diff" || !item.path || item.newText == null) return [];
-      if (!item.oldText) return [{ kind: "whole", path: item.path, content: item.newText }];
-      return [{ kind: "swap", path: item.path, edits: [{ old: item.oldText, new: item.newText }] }];
+      const path = normalizeWindowsDrivePath(item.path, platform);
+      if (!item.oldText) return [{ kind: "whole", path, content: item.newText }];
+      return [{ kind: "swap", path, edits: [{ old: item.oldText, new: item.newText }] }];
     }),
   );
 }

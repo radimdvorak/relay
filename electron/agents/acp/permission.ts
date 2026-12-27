@@ -1,6 +1,7 @@
 // Answering an ACP agent's ask to run a tool, from Relay's mode or the user.
 import { resolve } from "node:path";
 import type { AgentDecision } from "../../../shared/agent-modes";
+import { normalizeWindowsDrivePath } from "../../platform/msys-path";
 import { mcpCall } from "../activity";
 import { answerAntigravityQuestion, antigravityMcp } from "../antigravity";
 import type { AgentOptions } from "../types";
@@ -47,11 +48,21 @@ function requestDetail(request: AcpPermissionRequest) {
   );
   const paths = [
     ...(request.toolCall.content ?? []).flatMap((c) =>
-      c.type === "diff" && c.path ? [c.path] : [],
+      c.type === "diff" && c.path ? [normalizeWindowsDrivePath(c.path)] : [],
     ),
-    ...(request.toolCall.locations ?? []).map((l) => l.path),
+    ...(request.toolCall.locations ?? []).map((l) =>
+      normalizeWindowsDrivePath(l.path),
+    ),
   ];
   return command || [...new Set(paths)].join("\n") || undefined;
+}
+
+/** Canonicalizes a path for audio-attachment matching, normalizing drive-letter case on Windows. */
+function audioPathKey(path: string) {
+  const resolved = resolve(normalizeWindowsDrivePath(path));
+  return process.platform === "win32"
+    ? resolved.replace(/^[a-z]:/, (drive) => drive.toUpperCase())
+    : resolved;
 }
 
 /** Whether the agent is only asking to read audio files the user attached to this turn. */
@@ -60,7 +71,7 @@ function readsAttachedAudio(
   request: AcpPermissionRequest,
 ) {
   if (!options.audio?.length || request.toolCall.kind !== "read") return false;
-  const attached = new Set(options.audio.map((clip) => resolve(clip.path)));
+  const attached = new Set(options.audio.map((clip) => audioPathKey(clip.path)));
   const inputPath = rawField(
     request.toolCall.rawInput,
     "Path",
@@ -72,7 +83,7 @@ function readsAttachedAudio(
     ...(request.toolCall.locations ?? []).map((l) => l.path),
     ...(inputPath ? [inputPath] : []),
   ];
-  return paths.length > 0 && paths.every((path) => attached.has(resolve(path)));
+  return paths.length > 0 && paths.every((path) => attached.has(audioPathKey(path)));
 }
 
 /** What the approval is called: the MCP tool it's for, or the agent's own title. */

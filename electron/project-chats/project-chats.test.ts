@@ -589,6 +589,50 @@ it("previews only the images a turn read, and only when they really are images",
   );
 });
 
+it.runIf(process.platform === "win32")(
+  "reads and reveals an already-saved trace image with a leading-slash Windows drive path",
+  async () => {
+    const chat = await chats.create(projectId, { kind: "project" });
+    await chats.dispose();
+    const shot = join(root, "saved-shot.png");
+    await writeFile(shot, Buffer.from(tinyPng, "base64"));
+    const slashDriveShot = `/${shot.replaceAll("\\", "/")}`;
+    const chatFile = join(root, "chats", chat.id + ".json");
+    const saved = JSON.parse(await readFile(chatFile, "utf8"));
+    const turn = randomUUID();
+    saved.title = "Antigravity shot";
+    saved.messages.push({
+      id: turn,
+      role: "assistant",
+      provider: "antigravity",
+      created: Date.now(),
+      body: "Looked at it.",
+      status: "complete",
+      version: 1,
+      trace: [
+        {
+          kind: "activity",
+          id: "read-shot",
+          activity: {
+            id: "read-shot",
+            kind: "read",
+            label: slashDriveShot,
+            status: "complete",
+          },
+        },
+      ],
+    });
+    await writeFile(chatFile, JSON.stringify(saved));
+    restart(() => {});
+    expect(await chats.files.readImage(chat.id, turn, slashDriveShot)).toBe(
+      `data:image/png;base64,${tinyPng}`,
+    );
+    expect(
+      await chats.files.revealImagePath(chat.id, turn, slashDriveShot),
+    ).toBe(shot);
+  },
+);
+
 it("keeps the images an answer shows as they were, also in a fork", async () => {
   const chat = await chats.create(projectId, { kind: "project" });
   const shot = join(root, "shot.png");
