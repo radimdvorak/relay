@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { MachineLoads } from "./machine-load";
 
 const read = vi.hoisted(() => ({ cpu: 0, free: 0 }));
+
 vi.mock("../perf/snapshot", () => ({
   MachineCpu: class {
     read = () => ++read.cpu;

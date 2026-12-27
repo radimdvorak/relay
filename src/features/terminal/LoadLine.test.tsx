@@ -16,6 +16,7 @@ beforeEach(() => {
   page = document.createElement("div");
   root = createRoot(page);
 });
+
 afterEach(() => {
   act(() => root.unmount());
   vi.useRealTimers();
