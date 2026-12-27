@@ -30,6 +30,7 @@ import { keepCrashedRunLog } from "./crash-log";
 import { DragTray } from "./drag-tray";
 import { trackRun, type LastRun } from "./last-run";
 import { BugReports } from "./service";
+import { onWindowsSessionEnd } from "./session-end";
 import { execGh, issueHost } from "./submit";
 import { defaultWriter, writeUp } from "./write-up";
 
@@ -62,7 +63,9 @@ export function watchForCrashes() {
   // Being told to stop isn't quitting unexpectedly, even when the system
   // kills Relay before its quit finishes. A hung Relay can't answer these.
   void app.whenReady().then(() => {
+    // Electron sends this on macOS and Linux only.
     powerMonitor.on("shutdown", tracked.quit);
+    onWindowsSessionEnd(tracked.quit);
     for (const signal of ["SIGTERM", "SIGINT"] as const)
       process.on(signal, tracked.quit);
   });

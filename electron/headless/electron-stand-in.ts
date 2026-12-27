@@ -270,6 +270,12 @@ export const utilityProcess = {
 
 export { HeadlessMessageChannel as MessageChannelMain };
 
+export class BaseWindow {
+  constructor() {
+    throw unavailable("A window");
+  }
+}
+
 export class BrowserWindow {
   static getAllWindows() {
     return [];
