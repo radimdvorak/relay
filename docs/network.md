@@ -42,7 +42,7 @@ organization, and the computers and phones you pair.
 | Host | Why it's there |
 | --- | --- |
 | `relaycode.io`, `tailscale.com`, `cli.github.com`, `aka.ms`, `opencode.ai`, `play.google.com` | Download links and install commands shown to you. |
-| `claude.ai`, `antigravity.google.com` | Links to each provider's own usage page. |
+| `claude.ai`, `antigravity.google.com`, `cursor.com` | Links to each provider's own usage page. |
 | `ui.perfetto.dev`, `creativecommons.org`, `agentclientprotocol.com` | Links in messages, licences and comments. |
 | `knowyourmeme.com`, `i.imgflip.com`, `i.kym-cdn.com`, `tenor.com` | Where an agent may download a meme's picture from, in a thread. |
 | `api.openai.com`, `git-lfs.github.com`, `github.com.helper`, `www.apple.com` | Names inside other things: sign-in token claims, the Git LFS pointer header, a Git config key, a plist's DTD. |
