@@ -116,6 +116,38 @@ export async function freeMbNow() {
     : mb(freemem());
 }
 
+/** Whole-device GPU utilization (0–100); undefined where the OS doesn't expose it. */
+export async function gpuNow(): Promise<number | undefined> {
+  if (process.platform === "darwin") {
+    const out = await run("ioreg", ["-r", "-c", "IOAccelerator", "-d", "1"]);
+    if (!out) return undefined;
+    let max: number | undefined;
+    for (const match of out.matchAll(/"Device Utilization %"=(\d+)/g)) {
+      const value = Number(match[1]);
+      if (Number.isFinite(value) && value >= 0 && value <= 100) {
+        max = max === undefined ? value : Math.max(max, value);
+      }
+    }
+    return max;
+  }
+  if (process.platform === "linux") {
+    const cards = await readdir("/sys/class/drm").catch(() => []);
+    const values = await Promise.all(
+      cards
+        .filter((c) => /^card\d+$/.test(c))
+        .map((c) =>
+          readFile(`/sys/class/drm/${c}/device/gpu_busy_percent`, "utf8").then(
+            (s) => Number(s.trim()),
+            () => NaN,
+          ),
+        ),
+    );
+    const valid = values.filter((v) => Number.isFinite(v) && v >= 0 && v <= 100);
+    return valid.length ? Math.max(...valid) : undefined;
+  }
+  return undefined;
+}
+
 export async function memoryNow(): Promise<SystemSnapshot["memory"]> {
   const memory: SystemSnapshot["memory"] = {
     totalMb: mb(totalmem()),

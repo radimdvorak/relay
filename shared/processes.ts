@@ -2,6 +2,8 @@
 export interface MachineLoad {
   /** 0–100 with every core counted; missing until a second look. */
   cpu?: number;
+  /** 0–100 GPU utilization; missing where the OS does not report it. */
+  gpu?: number;
   usedMb: number;
   totalMb: number;
 }

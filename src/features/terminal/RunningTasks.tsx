@@ -210,7 +210,7 @@ function useProjectTasks(project: Project, collapsed: boolean) {
     if (costed) void refetch();
   }, [costed, refetch]);
   const list = tasks.data ?? [];
-  const history = useCostHistory(list, tasks.dataUpdatedAt);
+  const history = useCostHistory(project.id, list, tasks.dataUpdatedAt);
   return { list, history, costed };
 }
 
@@ -239,6 +239,7 @@ function RunningSection({
       </button>
       {!folded && (
         <TaskList
+          key={project.id}
           project={project}
           tasks={tasks.list}
           costed={tasks.costed}

@@ -108,3 +108,37 @@ it("an open card still draws each look's CPU", async () => {
   expect(vi.mocked(api.projectTasks).mock.calls.at(-1)?.[1]).toBe(true);
   expect(commits - before).toBeGreaterThanOrEqual(20);
 });
+
+it("keeps data-tasks-docked set on the pane when switching projects", async () => {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(2000);
+  const pane = document.createElement("div");
+  const removeSpy = vi.spyOn(pane, "removeAttribute");
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const localRoot = createRoot(pane);
+  const other: Project = { id: "q", path: "/q", name: "q", repository: null, added: 1 };
+  const render = (p: Project) =>
+    act(async () =>
+      localRoot.render(
+        <QueryClientProvider client={client}>
+          <RunningTasks
+            project={p}
+            chats={[]}
+            onOpenChanges={() => {}}
+            onOpenChat={() => {}}
+          />
+        </QueryClientProvider>,
+      ),
+    );
+  try {
+    await render(project);
+    expect(pane.hasAttribute("data-tasks-docked")).toBe(true);
+    removeSpy.mockClear();
+    await render(other);
+    expect(pane.hasAttribute("data-tasks-docked")).toBe(true);
+    expect(removeSpy).not.toHaveBeenCalledWith("data-tasks-docked");
+  } finally {
+    act(() => localRoot.unmount());
+  }
+});

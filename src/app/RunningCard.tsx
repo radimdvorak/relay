@@ -87,7 +87,6 @@ export function RunningCard({
   if (!chat) return null;
   return (
     <RunningTasks
-      key={project.id}
       project={project}
       computer={computer}
       inWorktree={!!chat?.worktree}

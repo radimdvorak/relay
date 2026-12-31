@@ -25,20 +25,33 @@ export function formatShare(cpu: number) {
   return `${Math.round(cpu)}%`;
 }
 
+const EMPTY_HISTORY = new Map<string, number[]>();
+
 /** Each task's CPU over its last looks, oldest first, appended once per fetch. */
-export function useCostHistory(tasks: ProjectTask[], at: number) {
-  const [history, setHistory] = useState(() => new Map<string, number[]>());
+export function useCostHistory(
+  projectId: string,
+  tasks: ProjectTask[],
+  at: number,
+) {
+  const [state, setState] = useState(() => ({
+    projectId,
+    history: new Map<string, number[]>(),
+  }));
   useEffect(() => {
-    setHistory((before) => {
+    setState((before) => {
+      const base =
+        before.projectId === projectId
+          ? before.history
+          : new Map<string, number[]>();
       const next = new Map<string, number[]>();
       for (const t of tasks)
         if (t.cpu !== undefined)
-          next.set(t.id, [...(before.get(t.id) ?? []), t.cpu].slice(-KEEP));
-      return next;
+          next.set(t.id, [...(base.get(t.id) ?? []), t.cpu].slice(-KEEP));
+      return { projectId, history: next };
     });
     // `at` changes with every fetch; the list alone may stay equal.
-  }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
-  return history;
+  }, [projectId, at]); // eslint-disable-line react-hooks/exhaustive-deps
+  return state.projectId === projectId ? state.history : EMPTY_HISTORY;
 }
 
 /** A line of the last looks, drawn against `max`. */
@@ -150,6 +163,11 @@ export function ComputerLoad() {
       {cpu !== undefined && (
         <span title="CPU, every core counted">
           <b>{formatShare(cpu)}</b> CPU
+        </span>
+      )}
+      {m.gpu !== undefined && (
+        <span title="GPU utilization">
+          <b>{Math.round(m.gpu)}%</b> GPU
         </span>
       )}
       <span title="Memory in use">
