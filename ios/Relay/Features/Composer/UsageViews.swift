@@ -302,11 +302,14 @@ struct UsagePage: View {
     let cost: ThreadCost?
     /// Compacts the conversation; nil where there's none to compact.
     var compact: (() async throws -> Void)?
+    /// Shows an "All limits" row opening the multi-provider Limits sheet; false when pushed from it.
+    var showAllLimits: Bool = true
     @Environment(Connection.self) private var connection
     @Environment(\.colors) private var colors
     @Environment(\.dismiss) private var dismiss
     @State private var compacting = false
     @State private var error: String?
+    @State private var showingAllLimits = false
 
     var body: some View {
         let usage = connection.usage[usageKey(provider, account)]
@@ -377,13 +380,35 @@ struct UsagePage: View {
                 }
                 .cardRow()
             }
-            if let resets = usage?.resets { SavedResetsSection(resets: resets) }
+            if let resets = usage?.resets {
+                let accountLabel = connection.accounts?.of(provider).first { $0.id == account }?.label
+                let resetTitle = accountLabel.map { "\(agentName(provider)) · \($0)" } ?? agentName(provider)
+                SavedResetsSection(resets: resets, account: account, accountName: resetTitle)
+            }
+            if showAllLimits {
+                Section {
+                    Button {
+                        showingAllLimits = true
+                    } label: {
+                        HStack {
+                            Label("All limits", systemImage: "gauge.with.dots.needle.67percent")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .foregroundStyle(colors.foreground)
+                }
+                .cardRow()
+            }
         }
         .scrollContentBackground(.hidden)
         .presentationBackground(colors.background)
         .navigationTitle("\(agentName(provider)) usage")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: account) { await connection.loadUsage(provider, account: account) }
+        .sheet(isPresented: $showingAllLimits) { LimitsSheet() }
     }
 
     private func contextRow(_ context: ContextUsage) -> some View {

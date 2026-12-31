@@ -250,6 +250,7 @@ struct ComputerMenu<Label: View>: View {
     @Environment(Connection.self) private var connection
     @State private var pairing = false
     @State private var managing = false
+    @State private var limits = false
 
     var body: some View {
         Menu {
@@ -284,6 +285,7 @@ struct ComputerMenu<Label: View>: View {
                 }
             }
             Section {
+                Button("Limits", systemImage: "gauge.with.dots.needle.67percent") { limits = true }
                 Button("Pair Another", systemImage: "plus") { pairing = true }
                 Button("Manage", systemImage: "slider.horizontal.3") { managing = true }
             }
@@ -292,6 +294,7 @@ struct ComputerMenu<Label: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Switch computer")
+        .sheet(isPresented: $limits) { LimitsSheet() }
         .sheet(isPresented: $managing) { ComputerSheet() }
         .fullScreenCover(isPresented: $pairing) { PairingView() }
     }

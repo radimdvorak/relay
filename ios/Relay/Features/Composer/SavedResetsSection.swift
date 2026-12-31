@@ -7,6 +7,8 @@ import SwiftUI
 /// How many saved resets the Codex account has, when the first lapses, and a way to spend one.
 struct SavedResetsSection: View {
     let resets: SavedResets
+    var account: String? = nil
+    var accountName: String = "Codex"
     @Environment(Connection.self) private var connection
     @Environment(\.colors) private var colors
     @State private var asking = false
@@ -32,13 +34,16 @@ struct SavedResetsSection: View {
             Button("Cancel", role: .cancel) {}
             Button("Use 1 reset") { spend() }
         } message: {
-            Text(resetConfirmWords(resets))
+            Text(resetConfirmWords(resets, accountName: accountName))
         }
     }
 
     /// An unanswered tap may be sent again, whatever Codex says now.
     private var usable: Bool {
-        !resetsBlocked(resets) || connection.active.map { connection.resetAttempts.waiting($0) } == true
+        let waiting = connection.active.map {
+            connection.resetAttempts.waiting(connection.resetAttemptKey(computer: $0, account: account))
+        } == true
+        return !resetsBlocked(resets) || waiting
     }
 
     private func spend() {
@@ -46,7 +51,7 @@ struct SavedResetsSection: View {
         note = nil
         Task {
             do {
-                note = resetOutcomeWords(try await connection.redeemCodexReset(resets))
+                note = resetOutcomeWords(try await connection.redeemCodexReset(resets, account: account))
             } catch is CancellationError {
             } catch {
                 note = "\(error.localizedDescription) \(resetRetryWords)"

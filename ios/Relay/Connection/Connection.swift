@@ -506,16 +506,25 @@ final class Connection {
     /// Whether a saved Codex reset can be spent on the computer from here.
     var spendsResets: Bool { status.state == .online && (overview?.bridge ?? 0) >= Bridge.codexReset }
 
-    /// Spends one of the usual Codex sign-in's saved resets and shows the limits read after it;
+    /// Key tracking pending Codex reset attempts per computer and account.
+    func resetAttemptKey(computer: String, account: String? = nil) -> String {
+        "\(computer):\(account ?? "default")"
+    }
+
+    /// Spends one of `account`'s saved resets and shows the limits read after it;
     /// Codex's outcome. An unclear answer, or none, leaves the attempt for the next tap to send again.
-    func redeemCodexReset(_ resets: SavedResets) async throws -> String {
+    func redeemCodexReset(_ resets: SavedResets, account: String? = nil) async throws -> String {
         guard let client, let computer = active else { throw CancellationError() }
-        let attempt = resetAttempts.next(computer, resets)
-        let result = try await client.redeemCodexReset(attempt)
-        resetAttempts.answered(computer, attempt, outcome: result.outcome)
+        let id = account ?? "default"
+        let attemptKey = resetAttemptKey(computer: computer, account: id)
+        let attempt = resetAttempts.next(attemptKey, resets)
+        let result = try await client.redeemCodexReset(attempt, account: id)
+        resetAttempts.answered(attemptKey, attempt, outcome: result.outcome)
         if self.client === client {
-            // Meters read the usual sign-in's limits under its own key once the accounts are listed.
-            for key in ["codex", usageKey("codex", "default")] {
+            // Meters read the usual sign-in's limits under both keys once accounts are listed;
+            // secondary accounts update only their own key.
+            let keys = id == "default" ? ["codex", usageKey("codex", "default")] : [usageKey("codex", id)]
+            for key in keys {
                 let token = readings.begin(key)
                 readings.record(key, result.usage, token: token)
             }

@@ -101,14 +101,14 @@ public func resetOutcomeWords(_ outcome: String) -> String? {
 public let resetRetryWords = "Trying again can’t spend a second reset."
 
 /// The confirm's message: what one tap spends and which reset it uses.
-public func resetConfirmWords(_ resets: SavedResets, timeZone: TimeZone = .current) -> String {
+public func resetConfirmWords(_ resets: SavedResets, accountName: String = "Codex", timeZone: TimeZone = .current) -> String {
     let remaining = resets.count - 1
     let left =
         remaining > 0
         ? "\(remaining) \(remaining == 1 ? "reset will" : "resets will") remain."
         : "This is the last saved reset."
     let uses = resets.credits.first?.expiresAt.map { " Uses the reset that expires \(dayLabel($0, timeZone))." } ?? ""
-    return "Reset usage for Codex? This spends one saved reset. \(left)\(uses)"
+    return "Reset usage for \(accountName)? This spends one saved reset. \(left)\(uses)"
 }
 
 /// The attempt each computer's next tap sends, kept past the sheet closing: after an unclear

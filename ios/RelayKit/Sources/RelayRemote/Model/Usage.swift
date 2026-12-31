@@ -52,6 +52,22 @@ public struct ProviderUsage: Codable, Sendable, Equatable {
     /// Codex's saved resets; only Codex has them.
     public var resets: SavedResets?
 
+    public init(
+        provider: String,
+        windows: [UsageWindow] = [],
+        message: String? = nil,
+        activeHours: [Double]? = nil,
+        credits: UsageCredits? = nil,
+        resets: SavedResets? = nil
+    ) {
+        self.provider = provider
+        self.windows = windows
+        self.message = message
+        self.activeHours = activeHours
+        self.credits = credits
+        self.resets = resets
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         provider = try c.decode(String.self, forKey: .provider)
@@ -446,10 +462,10 @@ public extension RemoteClient {
         try await desktop("providerUsage", [.string(provider), .bool(force), account.map { .string($0) }]).decode()
     }
 
-    /// Spends one of the usual Codex sign-in's saved resets; from `Bridge.codexReset`.
-    func redeemCodexReset(_ attempt: ResetAttempt) async throws -> CodexResetResult {
+    /// Spends one of `account`'s saved resets; from `Bridge.codexReset`.
+    func redeemCodexReset(_ attempt: ResetAttempt, account: String = "default") async throws -> CodexResetResult {
         try await desktop(
-            "redeemCodexReset", [.string("default"), attempt.creditId.map { .string($0) } ?? .null, .string(attempt.key)]
+            "redeemCodexReset", [.string(account), attempt.creditId.map { .string($0) } ?? .null, .string(attempt.key)]
         ).decode()
     }
 }
