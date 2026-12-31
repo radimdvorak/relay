@@ -35,9 +35,11 @@ internal fun ThreadRowView(
     val m = row.message
     val trace = measurements.trace
     val messageTrace = remember(trace, m.id) { trace.child("message" to m.id) }
-    val transient = row is ThreadMessageRow.Content && row.section in setOf(MessageSection.Header, MessageSection.Footer)
+    // Headers hold their own height through AgentRun's TraceFold; reserving blank height here leaves a gap above the answer.
+    val transient = row is ThreadMessageRow.Content && row.section == MessageSection.Footer
     val unfold = LocalUnfold.current
-    CompositionLocalProvider(LocalScrollTrace provides messageTrace, LocalUnfold provides remember(unfold, geometry) { unfold.releasing(geometry) }) {
+    val rowUnfold = if (transient) remember(unfold, geometry) { unfold.releasing(geometry) } else unfold
+    CompositionLocalProvider(LocalScrollTrace provides messageTrace, LocalUnfold provides rowUnfold) {
         Column(Modifier
             .readingColumn()
             .then(if (transient) Modifier.stableGeometry(geometry, holding) else Modifier)

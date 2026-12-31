@@ -148,12 +148,14 @@ fun AgentRun(
     val expanded = toggled ?: (open || opened)
     val traced = expanded && turn.entries.isNotEmpty()
     LaunchedEffect(traced) { onExpanded(traced) }
-    if (!live && turn.entries.isEmpty()) return
+    if (!live && !opened && turn.entries.isEmpty()) return
     val display = displayIn(root)
     val heading = turnHeading(message, expanded, turn)
+    val expandable = live || turn.entries.isNotEmpty() || message.stepsLeftOut != null
     Column(modifier.padding(bottom = 2.dp)) {
         Row(
-            Modifier.heightIn(min = TraceLine).pressable(onClick = { unfold { toggled = !expanded } }, scale = false),
+            Modifier.heightIn(min = TraceLine)
+                .then(if (expandable) Modifier.pressable(onClick = { unfold { toggled = !expanded } }, scale = false) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(TraceGap),
         ) {
@@ -180,7 +182,7 @@ fun AgentRun(
                 else -> null
             }
             if (time != null) StepText(time, color = RelayTheme.colors.inkFaint)
-            StepChevron(expanded)
+            if (expandable) StepChevron(expanded)
         }
         val loadSteps = LocalTurnSteps.current
         if (expanded && message.stepsLeftOut != null && loadSteps != null) StepsComing(message.id, loadSteps)
@@ -194,7 +196,8 @@ fun AgentRun(
                                 is TracePart.Commentary ->
                                     Markdown(part.text, Modifier.padding(top = 6.dp, bottom = 8.dp), small = true, selectable = true, native = true)
                                 is TracePart.Run ->
-                                    RunOfCalls(part.activity, live = runIsLive(parts, index, live), only = onlyRun(parts, part, live))
+                                    // Keep the last run ungrouped while TraceFold holds a finished turn open under the reader.
+                                    RunOfCalls(part.activity, live = runIsLive(parts, index, opened), only = onlyRun(parts, part, opened))
                             }
                         }
                     }
