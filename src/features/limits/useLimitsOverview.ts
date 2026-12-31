@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { usageProviders } from "../../../shared/agents";
 import {
   SYSTEM_ACCOUNT,
@@ -10,15 +11,18 @@ import type { ProviderUsage } from "../../../shared/provider-usage";
 import { useNow } from "../../lib/useNow";
 import { useAgentAccounts } from "../accounts/agent-accounts";
 import {
+  usageKey,
   useUsageReadings,
   type UsageAccount,
 } from "../agents/provider-usage";
+import { usePairedComputers } from "../handoff/usePairedComputers";
 import {
   buildLimitsEntries,
   summarizeLimits,
   type LimitsComputer,
   type LimitsSource,
 } from "./limits-model";
+import { buildPairedLimits, buildPairedTargets } from "./paired-limits";
 
 const LOCAL_COMPUTER: LimitsComputer = {
   id: "local",
@@ -144,19 +148,11 @@ export function checkedLabel(at: number | undefined, now: number): string {
   return `Checked ${shortAge(at, now)} ago`;
 }
 
-/**
- * Plan limits across every subscribed provider on this computer, sharing the
- * same TanStack Query cache & poll as the composer's UsageRing.
- */
-export function useLimitsOverview({
-  enabled = true,
-}: { enabled?: boolean } = {}) {
-  const accountState = useAgentAccounts();
-  const targets = buildLocalTargets(accountState?.accounts);
-  const { readings, refresh, put } = useUsageReadings(targets, enabled);
-  const now = useNow(20_000);
-  const [checking, setChecking] = useState(false);
-
+function collectLocalReadings(
+  targets: readonly LocalTarget[],
+  readings: readonly ReadingView[],
+  now: number,
+): { sources: LimitsSource[]; latestUpdatedAt: number } {
   const sources: LimitsSource[] = [];
   let latestUpdatedAt = 0;
 
@@ -170,15 +166,69 @@ export function useLimitsOverview({
     if (source) sources.push(source);
   });
 
-  const computers = [LOCAL_COMPUTER];
-  const entries = buildLimitsEntries(sources, computers, now);
+  return { sources, latestUpdatedAt };
+}
+
+/**
+ * Plan limits across every subscribed provider on this computer and on online
+ * paired computers (without waking asleep/stopped WSL hosts), sharing the
+ * composer's TanStack Query cache & poll.
+ */
+export function useLimitsOverview({
+  enabled = true,
+}: { enabled?: boolean } = {}) {
+  const qc = useQueryClient();
+  const accountState = useAgentAccounts();
+  const paired = usePairedComputers(enabled).data ?? [];
+  const localTargets = buildLocalTargets(accountState?.accounts);
+  const pairedTargets = buildPairedTargets(paired);
+  const allTargets: UsageAccount[] = [...localTargets, ...pairedTargets];
+  const { readings, refresh, put } = useUsageReadings(allTargets, enabled);
+  const now = useNow(20_000);
+  const [checking, setChecking] = useState(false);
+
+  const localResult = collectLocalReadings(localTargets, readings, now);
+  const pairedReadingByKey = new Map<string, ReadingView>();
+  pairedTargets.forEach((target, offset) => {
+    const reading = readings[localTargets.length + offset];
+    if (reading) pairedReadingByKey.set(target.key, reading);
+  });
+
+  const pairedResult = buildPairedLimits({
+    paired,
+    readingOf: (computerId, provider) =>
+      pairedReadingByKey.get(`${computerId}:${provider}:${SYSTEM_ACCOUNT}`),
+    cachedOf: (computerId, provider) => {
+      const state = qc.getQueryState<ProviderUsage>(
+        usageKey(provider, SYSTEM_ACCOUNT, { computerId }),
+      );
+      return state
+        ? { data: state.data, dataUpdatedAt: state.dataUpdatedAt }
+        : undefined;
+    },
+    seenWithWindows,
+    now,
+  });
+
+  const latestUpdatedAt = Math.max(
+    localResult.latestUpdatedAt,
+    pairedResult.latestUpdatedAt,
+  );
+  const computers = [LOCAL_COMPUTER, ...pairedResult.computers];
+  const entries = buildLimitsEntries(
+    [...localResult.sources, ...pairedResult.sources],
+    computers,
+    now,
+  );
   const summary = summarizeLimits(computers, entries);
 
   const recheck = async () => {
     setChecking(true);
     try {
       await Promise.allSettled(
-        targets.map((target) => refresh(target.provider, target.account)),
+        allTargets.map((target) =>
+          refresh(target.provider, target.account, target.there),
+        ),
       );
     } finally {
       setChecking(false);

@@ -1,4 +1,4 @@
-import { Flame, Laptop } from "lucide-react";
+import { Flame } from "lucide-react";
 import type { UsageProvider } from "../../../shared/agents";
 import {
   creditsLabel,
@@ -16,6 +16,7 @@ import {
 import { CursorGlyph } from "../agents/CursorGlyph";
 import { ResetUsage } from "../agents/saved-resets/ResetUsage";
 import { expiryWords, resetCount } from "../agents/saved-resets/saved-resets";
+import { DeviceIcon } from "../handoff/DeviceIcon";
 import type {
   LimitsComputer,
   LimitsEntry,
@@ -59,7 +60,7 @@ export function LimitsComputerHead({
 }) {
   return (
     <div className={compact ? "lo-group-head compact" : "lo-group-head"}>
-      <Laptop size={compact ? 12 : 14} aria-hidden />
+      <DeviceIcon name={computer.name} size={compact ? 12 : 14} />
       <strong>{computer.name}</strong>
       {computer.statusNote && (
         <span className="lo-group-note" title={computer.statusTooltip}>
