@@ -19,7 +19,7 @@ import {
 } from "../../shared/provider-usage-responses";
 import { readClaudeUsage } from "./claude/project";
 import { readAntigravityUsage } from "./antigravity";
-import { readMuseUsage } from "./muse";
+import { clearMuseUsage, readMuseUsage } from "./muse";
 import { readCursorUsage } from "./cursor/plan-usage";
 import { readOpenCodeUsage } from "./opencode/go-usage";
 import { reportsUsage, type UsageProvider } from "../../shared/agents";
@@ -52,6 +52,10 @@ const CURSOR_TTL = 120_000;
 // Each Antigravity reading spawns the CLI; cache readings longer than errors.
 const ANTIGRAVITY_TTL = 5 * 60_000;
 const ANTIGRAVITY_EMPTY_TTL = 60_000;
+// Muse allows one fresh `usage/refresh` a minute per host; outlast that,
+// and keep empty readings from respawning `muse serve` on every poll.
+const MUSE_TTL = 90_000;
+const MUSE_EMPTY_TTL = 60_000;
 const REFRESH_SLACK = 5 * 60 * 1000;
 // Claude starts its CLI for a reading, so this leaves it room.
 const LOAD_TIMEOUT = 60_000;
@@ -63,6 +67,7 @@ const pending = new Map<string, Promise<ProviderUsage>>();
 /** Drops cached limits so a changed sign-in is read fresh and late reads can't land. */
 export function clearProviderUsage(provider: string, account?: string) {
   if (!reportsUsage(provider)) return;
+  if (provider === "muse") clearMuseUsage();
   const prefix = `${provider}:`;
   const keys = account
     ? [`${prefix}${account}`]
@@ -93,7 +98,11 @@ const readers: Record<
     emptyTtl: ANTIGRAVITY_EMPTY_TTL,
   },
   // Only one Muse sign-in: its accounts aren't Relay's to switch.
-  muse: { load: () => readMuseUsage() },
+  muse: {
+    load: () => readMuseUsage(),
+    ttl: MUSE_TTL,
+    emptyTtl: MUSE_EMPTY_TTL,
+  },
   // A month-long limit moves slowly, and each reading signs in afresh.
   cursor: { load: () => readCursorUsage(), ttl: CURSOR_TTL },
   // OpenCode's service keeps the one sign-in; Relay only asks a running one.
