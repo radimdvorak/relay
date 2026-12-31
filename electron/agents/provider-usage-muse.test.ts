@@ -3,10 +3,16 @@ import { SESSION_MS, type ProviderUsage } from "../../shared/provider-usage";
 
 const readMuseUsage = vi.fn<() => Promise<ProviderUsage>>();
 const clearMuseUsage = vi.fn<() => void>();
+const museSeenRevision = vi.fn<() => number>();
+const museTurnUsage = vi.fn<
+  (afterRevision: number) => { revision: number; usage: ProviderUsage } | undefined
+>();
 
 vi.mock("./muse", () => ({
   readMuseUsage: () => readMuseUsage(),
   clearMuseUsage: () => clearMuseUsage(),
+  museSeenRevision: () => museSeenRevision(),
+  museTurnUsage: (after: number) => museTurnUsage(after),
 }));
 
 const { clearProviderUsage, readProviderUsage } = await import("./provider-usage");
@@ -35,6 +41,8 @@ let now = 0;
 beforeEach(() => {
   readMuseUsage.mockReset();
   clearMuseUsage.mockReset();
+  museSeenRevision.mockReset().mockReturnValue(0);
+  museTurnUsage.mockReset().mockReturnValue(undefined);
   now = 1_000_000;
   vi.spyOn(Date, "now").mockImplementation(() => now);
   clearProviderUsage("muse");
@@ -101,6 +109,29 @@ describe("muse usage caching and invalidation", () => {
 
     expect((await fresh).windows[0]?.usedPercent).toBe(40);
     expect((await readProviderUsage("muse")).windows[0]?.usedPercent).toBe(40);
+    expect(readMuseUsage).toHaveBeenCalledTimes(2);
+  });
+
+  it("surfaces a newer turn reading on the next poll within the 90s TTL without drifting refresh cadence", async () => {
+    readMuseUsage.mockResolvedValueOnce(sample(10));
+    await readProviderUsage("muse");
+
+    // Turn observes 35% during the 90s cache window.
+    museSeenRevision.mockReturnValue(1);
+    museTurnUsage.mockImplementation((after) =>
+      after < 1 ? { revision: 1, usage: sample(35) } : undefined,
+    );
+
+    now += 60_000;
+    const fromTurn = await readProviderUsage("muse");
+    expect(fromTurn.windows[0]?.usedPercent).toBe(35);
+    expect(readMuseUsage).toHaveBeenCalledTimes(1);
+
+    // 31s later (91s from initial refresh), the scheduled catalog refresh runs.
+    readMuseUsage.mockResolvedValueOnce(sample(42));
+    now += 31_000;
+    const refreshed = await readProviderUsage("muse");
+    expect(refreshed.windows[0]?.usedPercent).toBe(42);
     expect(readMuseUsage).toHaveBeenCalledTimes(2);
   });
 });

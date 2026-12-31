@@ -3,9 +3,9 @@ import { closeCatalog, forgetMuseModels, knownMuseCommands, museCommands, museDe
 import { runMuse } from "./run";
 import { closeMuseSession, detachMuse, disposeMuse, reattachMuse } from "./sessions";
 import { museSubagentBooks } from "./subagents";
-import { clearMuseUsage } from "./usage";
+import { clearMuseUsage, museUsageGeneration } from "./usage";
 
-export { clearMuseUsage, readMuseUsage } from "./usage";
+export { clearMuseUsage, museSeenRevision, museTurnUsage, readMuseUsage } from "./usage";
 
 /** Meta's Muse Code, driven over its session protocol (`muse serve`). */
 export const museRuntime: AgentRuntime = {
@@ -25,7 +25,7 @@ export const museRuntime: AgentRuntime = {
     clearMuseUsage();
     await closeCatalog();
   },
-  reattach: (owns) => reattachMuse(owns),
+  reattach: (owns) => reattachMuse(owns, museUsageGeneration()),
   detach: () => {
     detachMuse();
     void closeCatalog();

@@ -4,19 +4,30 @@ import { MuseRequestError } from "./connection";
 const fake = vi.hoisted(() => ({
   request: vi.fn<(method: string, params: unknown) => Promise<unknown>>(),
   close: vi.fn<() => void>(),
+  retire: vi.fn<() => void>(),
   experimental: true,
 }));
 
 vi.mock("./catalog", () => ({
-  withCatalog: async (ask: (agent: unknown) => Promise<unknown>) =>
-    ask({
-      experimental: fake.experimental,
-      connection: { request: fake.request },
-      close: fake.close,
-    }),
+  withCatalog: async (ask: (agent: unknown, retire: () => void) => Promise<unknown>) =>
+    ask(
+      {
+        experimental: fake.experimental,
+        connection: { request: fake.request },
+        close: fake.close,
+      },
+      fake.retire,
+    ),
 }));
 
-const { clearMuseUsage, museUsageSeen, readMuseUsage } = await import("./usage");
+const {
+  clearMuseUsage,
+  museSeenRevision,
+  museTurnUsage,
+  museUsageGeneration,
+  museUsageSeen,
+  readMuseUsage,
+} = await import("./usage");
 
 const reading = (usedPercent: number, observedAtMs: number, weeklyPercent?: number) => ({
   observedAtMs,
@@ -99,6 +110,7 @@ beforeEach(() => {
   clearMuseUsage();
   fake.request.mockReset();
   fake.close.mockReset();
+  fake.retire.mockReset();
   fake.experimental = true;
 });
 
@@ -115,6 +127,7 @@ describe("readMuseUsage via usage/refresh", () => {
       { kind: "weekly", usedPercent: 40, resetsAt: 9_000_000 },
     ]);
     expect(methodsCalled()).toEqual(["usage/refresh"]);
+    expect(fake.retire).not.toHaveBeenCalled();
     expect(fake.close).not.toHaveBeenCalled();
   });
 
@@ -201,7 +214,7 @@ describe("readMuseUsage via usage/refresh", () => {
     });
   });
 
-  it("closes the stuck host on a refresh timeout and keeps the remembered reading", async () => {
+  it("retires the stuck host on a refresh timeout and keeps the remembered reading", async () => {
     museUsageSeen(reading(70, 1000));
     fake.request.mockImplementation(() => new Promise(() => {}));
     vi.useFakeTimers();
@@ -211,7 +224,8 @@ describe("readMuseUsage via usage/refresh", () => {
       const usage = await pending;
 
       expect(usage.windows[0]?.usedPercent).toBe(70);
-      expect(fake.close).toHaveBeenCalledTimes(1);
+      expect(fake.retire).toHaveBeenCalledTimes(1);
+      expect(fake.close).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
@@ -229,15 +243,42 @@ describe("readMuseUsage via usage/refresh", () => {
         windows: [],
         message: "Couldn't read usage",
       });
-      expect(fake.close).toHaveBeenCalledTimes(1);
+      expect(fake.retire).toHaveBeenCalledTimes(1);
+      expect(fake.close).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
   });
+
+  it("ignores turn usage notifications from a superseded sign-in generation", async () => {
+    const oldGeneration = museUsageGeneration();
+    const before = museSeenRevision();
+    clearMuseUsage();
+
+    museUsageSeen(reading(99, 9000), oldGeneration);
+
+    expect(museSeenRevision()).toBe(before);
+    expect(museTurnUsage(before)).toBeUndefined();
+    answerWith({ subscriptionActive: true });
+    await expect(readMuseUsage()).resolves.toEqual({
+      provider: "muse",
+      windows: [],
+      message: "No usage limits reported",
+    });
+
+    // Also must not overwrite a newer sign-in's reading even with a later timestamp.
+    answerWith({ usage: reading(20, 1000) });
+    await readMuseUsage();
+    museUsageSeen(reading(99, 9999), oldGeneration);
+    answerWith({ subscriptionActive: true });
+    await expect(readMuseUsage()).resolves.toMatchObject({
+      windows: [{ kind: "session", usedPercent: 20 }],
+    });
+  });
 });
 
 describe("readMuseUsage sign-in refusals", () => {
-  it("needs a Meta account sign-in when refresh is unavailable, and ends that host", async () => {
+  it("needs a Meta account sign-in when refresh is unavailable, and retires that host", async () => {
     museUsageSeen(reading(80, 1000));
     refuseRefreshWith(unavailableError(), { usage: reading(66, 2000) });
 
@@ -249,7 +290,8 @@ describe("readMuseUsage sign-in refusals", () => {
       message: "Muse limits need a Meta account sign-in",
     });
     expect(methodsCalled()).toEqual(["usage/refresh"]);
-    expect(fake.close).toHaveBeenCalledTimes(1);
+    expect(fake.retire).toHaveBeenCalledTimes(1);
+    expect(fake.close).not.toHaveBeenCalled();
 
     answerWith({ subscriptionActive: true });
     await expect(readMuseUsage()).resolves.toMatchObject({
@@ -257,7 +299,7 @@ describe("readMuseUsage sign-in refusals", () => {
     });
   });
 
-  it("asks for sign-in when refresh needs auth, and ends that host", async () => {
+  it("asks for sign-in when refresh needs auth, and retires that host", async () => {
     museUsageSeen(reading(80, 1000));
     fake.request.mockRejectedValue(authRequiredError());
 
@@ -265,7 +307,8 @@ describe("readMuseUsage sign-in refusals", () => {
 
     expect(usage).toEqual({ provider: "muse", windows: [], message: "Sign in with muse" });
     expect(methodsCalled()).toEqual(["usage/refresh"]);
-    expect(fake.close).toHaveBeenCalledTimes(1);
+    expect(fake.retire).toHaveBeenCalledTimes(1);
+    expect(fake.close).not.toHaveBeenCalled();
 
     answerWith({ subscriptionActive: true });
     await expect(readMuseUsage()).resolves.toMatchObject({
@@ -273,7 +316,7 @@ describe("readMuseUsage sign-in refusals", () => {
     });
   });
 
-  it("asks to sign in again when the credential was rejected, and ends that host", async () => {
+  it("asks to sign in again when the credential was rejected, and retires that host", async () => {
     museUsageSeen(reading(80, 1000));
     refuseRefreshWith(failedError("credential_rejected"));
 
@@ -284,7 +327,8 @@ describe("readMuseUsage sign-in refusals", () => {
       windows: [],
       message: "Sign in with muse again",
     });
-    expect(fake.close).toHaveBeenCalledTimes(1);
+    expect(fake.retire).toHaveBeenCalledTimes(1);
+    expect(fake.close).not.toHaveBeenCalled();
 
     answerWith({ subscriptionActive: true });
     await expect(readMuseUsage()).resolves.toMatchObject({
@@ -292,7 +336,7 @@ describe("readMuseUsage sign-in refusals", () => {
     });
   });
 
-  it("says there is no subscription when payment is required, without ending the host", async () => {
+  it("says there is no subscription when payment is required, without retiring the host", async () => {
     museUsageSeen(reading(80, 1000));
     refuseRefreshWith(failedError("payment_subscription_required"));
 
@@ -303,6 +347,7 @@ describe("readMuseUsage sign-in refusals", () => {
       windows: [],
       message: "No active Muse subscription",
     });
+    expect(fake.retire).not.toHaveBeenCalled();
     expect(fake.close).not.toHaveBeenCalled();
 
     answerWith({ subscriptionActive: true });
@@ -311,7 +356,7 @@ describe("readMuseUsage sign-in refusals", () => {
     });
   });
 
-  it("ends the host and asks for sign-in when usage/read is signed out", async () => {
+  it("retires the host and asks for sign-in when usage/read returns authRequired", async () => {
     fake.experimental = false;
     museUsageSeen(reading(80, 1000));
     fake.request.mockImplementation(async (method: string) => {
@@ -323,7 +368,8 @@ describe("readMuseUsage sign-in refusals", () => {
 
     expect(usage).toEqual({ provider: "muse", windows: [], message: "Sign in with muse" });
     expect(methodsCalled()).toEqual(["usage/read"]);
-    expect(fake.close).toHaveBeenCalledTimes(1);
+    expect(fake.retire).toHaveBeenCalledTimes(1);
+    expect(fake.close).not.toHaveBeenCalled();
 
     fake.experimental = true;
     answerWith({ subscriptionActive: true });
@@ -332,7 +378,7 @@ describe("readMuseUsage sign-in refusals", () => {
     });
   });
 
-  it("ends the host when the usage/read fallback after a transient refusal is signed out", async () => {
+  it("retires the host when the usage/read fallback after a transient refusal returns authRequired", async () => {
     museUsageSeen(reading(80, 1000));
     fake.request.mockImplementation(async (method: string) => {
       if (method === "usage/refresh") throw failedError("transient");
@@ -344,7 +390,31 @@ describe("readMuseUsage sign-in refusals", () => {
 
     expect(usage).toEqual({ provider: "muse", windows: [], message: "Sign in with muse" });
     expect(methodsCalled()).toEqual(["usage/refresh", "usage/read"]);
-    expect(fake.close).toHaveBeenCalledTimes(1);
+    expect(fake.retire).toHaveBeenCalledTimes(1);
+    expect(fake.close).not.toHaveBeenCalled();
+  });
+
+  it("keeps cached limits and the host when usage/read fails with a non-auth error mentioning credentials", async () => {
+    museUsageSeen(reading(80, 1000));
+    fake.request.mockImplementation(async (method: string) => {
+      if (method === "usage/refresh") throw failedError("transient");
+      if (method === "usage/read")
+        throw new MuseRequestError(
+          -32603,
+          "credential service timed out while checking login",
+          "internalError",
+          { kind: "internalError" },
+          "usage/read",
+        );
+      throw new Error(`unexpected ${method}`);
+    });
+
+    const usage = await readMuseUsage();
+
+    expect(usage.windows[0]?.usedPercent).toBe(80);
+    expect(usage.message).toBeNull();
+    expect(fake.retire).not.toHaveBeenCalled();
+    expect(fake.close).not.toHaveBeenCalled();
   });
 });
 
@@ -416,6 +486,7 @@ describe("readMuseUsage fallbacks", () => {
 
     expect(usage.windows[0]?.usedPercent).toBe(55);
     expect(methodsCalled()).toEqual(["usage/refresh", "usage/read"]);
+    expect(fake.retire).not.toHaveBeenCalled();
     expect(fake.close).not.toHaveBeenCalled();
   });
 
@@ -444,6 +515,7 @@ describe("readMuseUsage fallbacks", () => {
     const usage = await readMuseUsage();
 
     expect(usage.windows[0]?.usedPercent).toBe(66);
+    expect(fake.retire).not.toHaveBeenCalled();
     expect(fake.close).not.toHaveBeenCalled();
   });
 
@@ -475,6 +547,7 @@ describe("readMuseUsage fallbacks", () => {
     const usage = await readMuseUsage();
 
     expect(usage.windows[0]?.usedPercent).toBe(66);
+    expect(fake.retire).not.toHaveBeenCalled();
     expect(fake.close).not.toHaveBeenCalled();
   });
 

@@ -34,7 +34,7 @@ vi.mock("./sessions", async (importOriginal) => {
 });
 
 const { readProviderUsage, clearProviderUsage } = await import("../provider-usage");
-const { closeCatalog } = await import("./catalog");
+const { closeCatalog, forgetMuseModels, museModels } = await import("./catalog");
 
 const reading = (usedPercent: number, observedAtMs: number) => ({
   observedAtMs,
@@ -56,11 +56,13 @@ beforeAll(async () => {
 beforeEach(async () => {
   fake.spawns = 0;
   clearProviderUsage("muse");
+  forgetMuseModels();
   await closeCatalog();
 });
 
 afterEach(async () => {
   clearProviderUsage("muse");
+  forgetMuseModels();
   await closeCatalog();
 });
 
@@ -108,6 +110,33 @@ describe("muse usage sign-in recovery through readProviderUsage", () => {
     });
     const limited = await readProviderUsage("muse", true);
     expect(limited.windows[0]?.usedPercent).toBe(40);
+    expect(fake.spawns).toBe(2);
+  });
+
+  it("retires the shared catalog host without aborting a concurrent model/list", async () => {
+    await writeScenario({
+      signedOut: true,
+      modelListDelayMs: 60,
+      models: [{ modelId: "muse-spark-1.3", displayLabel: "Muse Spark", isDefault: true }],
+    });
+
+    const [models, usage] = await Promise.all([
+      museModels(),
+      readProviderUsage("muse", true),
+    ]);
+
+    expect(models.map((m) => m.id)).toEqual(["muse-spark-1.3"]);
+    expect(usage).toMatchObject({
+      provider: "muse",
+      windows: [],
+      message: "Muse limits need a Meta account sign-in",
+    });
+    expect(fake.spawns).toBe(1);
+
+    // The retired host was detached, so the next read starts a fresh process.
+    await writeScenario({ subscription: reading(22, 3000) });
+    const fresh = await readProviderUsage("muse", true);
+    expect(fresh.windows[0]?.usedPercent).toBe(22);
     expect(fake.spawns).toBe(2);
   });
 });

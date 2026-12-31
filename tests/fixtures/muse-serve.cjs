@@ -178,10 +178,15 @@ const handlers = {
     typeof params.mode === "string" ? { status: "accepted" } : fail(id, -32602, "invalidParams", "Invalid params"),
   "session/setModel": (params, id) =>
     typeof params.model?.modelId === "string" ? { status: "accepted" } : fail(id, -32602, "invalidParams", "Invalid params"),
-  "model/list": (_, id) =>
-    scenario.signedOut
-      ? fail(id, -32030, "authRequired", "missing meta credentials: run `muse login`")
-      : { providerId: "meta", profileId: "tbh", source: "providerCatalog", models: scenario.models ?? [] },
+  "model/list": (_, id) => {
+    const live = liveScenario();
+    const answer = () =>
+      live.modelSignedOut ?? scenario.signedOut
+        ? fail(id, -32030, "authRequired", "missing meta credentials: run `muse login`")
+        : reply(id, { providerId: "meta", profileId: "tbh", source: "providerCatalog", models: live.models ?? [] });
+    if (live.modelListDelayMs) return void sleep(live.modelListDelayMs).then(answer);
+    answer();
+  },
   "skill/list": () => ({ skills: scenario.skills ?? [] }),
   "usage/read": () => {
     const live = liveScenario();
