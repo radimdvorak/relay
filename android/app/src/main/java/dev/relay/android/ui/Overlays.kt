@@ -52,18 +52,22 @@ fun Sheet(
     title: String? = null,
     description: String? = null,
     halfFirst: Boolean = false,
+    /** Shown in place of ✕ when navigating inside a multi-page sheet. */
+    onBack: (() -> Unit)? = null,
     /** Opposite the ✕: one more circle. */
     action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val onClose = onBack ?: onDismiss
+    val back = onBack != null
     if (rememberIsWide()) {
         CenteredCard(onDismiss, modifier.widthIn(max = 480.dp)) {
-            RelaySheetFrame(title, onDismiss, handle = false, action = action) { SheetBody(description, content) }
+            RelaySheetFrame(title, onClose, back = back, handle = false, action = action) { SheetBody(description, content) }
         }
         return
     }
     InsetModalSheet(onDismiss, halfFirst) {
-        RelaySheetFrame(title, onDismiss, modifier, action = action) { SheetBody(description, content) }
+        RelaySheetFrame(title, onClose, modifier, back = back, action = action) { SheetBody(description, content) }
     }
 }
 

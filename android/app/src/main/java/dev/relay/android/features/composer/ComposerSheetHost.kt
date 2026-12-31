@@ -1,10 +1,13 @@
 package dev.relay.android.features.composer
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import dev.relay.android.features.composer.logic.ComposerChange
 import dev.relay.android.features.composer.logic.sendLaterPresets
 import dev.relay.android.features.composer.logic.wakeLabel
 import dev.relay.android.features.composer.logic.withComposerChange
+import dev.relay.android.remote.Remote
 import dev.relay.android.remote.client.RemoteClient
 import dev.relay.android.remote.model.ContextUsage
 import dev.relay.android.remote.model.ResumeSettings
@@ -12,13 +15,14 @@ import dev.relay.android.remote.model.ThreadCost
 import dev.relay.android.ui.Sheet
 
 /** The composer's sheets; one is open at a time. */
-internal enum class ComposerSheetKind { Model, Effort, Mode, Add, Later, Usage, Settings }
+internal enum class ComposerSheetKind { Model, Effort, Mode, Add, Later, Usage, Limits, Settings }
 
 @Composable
 internal fun ComposerSheetHost(
     open: ComposerSheetKind,
     /** Another sheet in its place, or null to close it. */
     onOpen: (ComposerSheetKind?) -> Unit,
+    remote: Remote,
     settings: ResumeSettings,
     onSettings: (ResumeSettings) -> Unit,
     modelLabel: String,
@@ -74,7 +78,14 @@ internal fun ComposerSheetHost(
             onCompact = onCompact,
             unavailable = usage.unavailable,
             resetAction = usage.resetAction,
+            onAllLimits = { onOpen(ComposerSheetKind.Limits) },
         )
+        ComposerSheetKind.Limits -> {
+            val computers by remote.computers.collectAsState()
+            val active by remote.active.collectAsState()
+            val name = computers.find { it.id == active }?.name ?: "This computer"
+            LimitsSheet(remote, name, onDismiss = close)
+        }
         ComposerSheetKind.Settings -> Sheet(close, title = "Thread settings") { options(modelLabel) }
     }
 }

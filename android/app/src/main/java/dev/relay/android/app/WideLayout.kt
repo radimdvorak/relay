@@ -30,7 +30,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import dev.relay.android.features.composer.LimitsMenuRow
+import dev.relay.android.features.composer.LimitsSheet
 import dev.relay.android.features.home.HomeScreen
+import dev.relay.android.features.home.computerName
 import dev.relay.android.features.pulls.PullsList
 import dev.relay.android.features.pulls.pullSelection
 import dev.relay.android.features.updates.ComputerUpdateRow
@@ -84,6 +87,8 @@ fun PaneEmpty() {
 fun AppHome(container: AppContainer, shell: ShellState, pane: Boolean, selected: String?) {
     val navigator = LocalNavigator.current
     val open: (Route) -> Unit = if (pane) navigator::openInPane else navigator::push
+    var limitsOpen by remember { mutableStateOf(false) }
+    val name = computerName(container.remote)
     HomeScreen(
         container.remote, container.home, container.computerSeen,
         tab = shell.tab,
@@ -92,9 +97,18 @@ fun AppHome(container: AppContainer, shell: ShellState, pane: Boolean, selected:
         selected = selected,
         open = open,
         banners = { UpdateBanners(container.updates, container.remote, Modifier.padding(horizontal = 16.dp)) },
-        computerRows = { close -> ComputerUpdateRow(container.updates, container.remote, close) },
+        computerRows = { close ->
+            LimitsMenuRow(name) {
+                close()
+                limitsOpen = true
+            }
+            ComputerUpdateRow(container.updates, container.remote, close)
+        },
         pulls = { bottom -> PullsList(container.remote, query = "", selected = selected, bottom, open) },
     )
+    if (limitsOpen) {
+        LimitsSheet(container.remote, name) { limitsOpen = false }
+    }
 }
 
 /**

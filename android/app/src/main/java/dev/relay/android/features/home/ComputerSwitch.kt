@@ -28,6 +28,7 @@ import dev.relay.android.remote.credentials.ComputerSeen
 import dev.relay.android.remote.model.ComputerPower
 import dev.relay.android.ui.CircleButton
 import dev.relay.android.ui.ConfirmDialog
+import dev.relay.android.ui.Group
 import dev.relay.android.ui.Icon
 import dev.relay.android.ui.ListRow
 import dev.relay.android.ui.RowSize
@@ -159,36 +160,40 @@ private fun ComputerSheet(
         title = "Computers",
         action = { CircleButton(TablerIcons.Outline.Plus, "Pair another computer", pairAnother) },
     ) {
-        Column {
-            for (pc in computers) {
-                val here = pc.id == active
-                ListRow(
-                    pc.name,
-                    subtitle = lines.hint(pc),
-                    size = RowSize.Sm,
-                    leading = { Icon(TablerIcons.Outline.DeviceDesktop, null, tint = if (here) c.accent else c.inkSoft, size = 20.dp) },
-                    trailing = {
-                        if (here) Icon(TablerIcons.Outline.Check, "Current", tint = c.accent, size = 18.dp)
-                        else Text(
-                            "Forget",
-                            Modifier.semantics { contentDescription = "Forget ${pc.name}" }
-                                .pressable(onClick = { forgetting = pc }).padding(8.dp),
-                            style = RelayTheme.type.meta,
-                            color = c.inkSoft,
+        if (computers.isNotEmpty()) {
+            Group {
+                for (pc in computers) {
+                    val here = pc.id == active
+                    item {
+                        ListRow(
+                            pc.name,
+                            subtitle = lines.hint(pc),
+                            size = RowSize.Sm,
+                            leading = { Icon(TablerIcons.Outline.DeviceDesktop, null, tint = if (here) c.accent else c.inkSoft, size = 20.dp) },
+                            trailing = {
+                                if (here) Icon(TablerIcons.Outline.Check, "Current", tint = c.accent, size = 18.dp)
+                                else Text(
+                                    "Forget",
+                                    Modifier.semantics { contentDescription = "Forget ${pc.name}" }
+                                        .pressable(onClick = { forgetting = pc }).padding(8.dp),
+                                    style = RelayTheme.type.meta,
+                                    color = c.inkSoft,
+                                )
+                            },
+                            onClick = {
+                                onDismiss()
+                                if (!here) {
+                                    // Whatever is open belongs to the computer being left.
+                                    navigator.home()
+                                    scope.launch { remote.switchTo(pc.id) }
+                                }
+                            },
                         )
-                    },
-                    onClick = {
-                        onDismiss()
-                        if (!here) {
-                            // Whatever is open belongs to the computer being left.
-                            navigator.home()
-                            scope.launch { remote.switchTo(pc.id) }
-                        }
-                    },
-                )
+                    }
+                }
             }
-            extraRows(onDismiss)
         }
+        extraRows(onDismiss)
     }
     forgetting?.let { pc ->
         ConfirmDialog(

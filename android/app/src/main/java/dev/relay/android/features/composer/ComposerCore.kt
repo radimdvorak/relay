@@ -499,6 +499,7 @@ internal fun ComposerCore(
         ComposerSheetHost(
             open,
             onOpen = { sheet = it },
+            remote,
             settings, onSettings, modelLabel = handle?.line?.model ?: modelLabel, lists, switched, client, online, projectId,
             readOnly = (overview?.bridge ?: 1) >= Bridge.READ_ONLY_MODE,
             attach = AttachActions(

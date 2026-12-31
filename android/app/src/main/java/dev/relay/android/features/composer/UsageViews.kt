@@ -68,12 +68,17 @@ import dev.relay.android.remote.model.ThreadCost
 import dev.relay.android.ui.Button
 import dev.relay.android.ui.ButtonVariant
 import dev.relay.android.ui.Group
+import dev.relay.android.ui.Icon
+import dev.relay.android.ui.ListRow
+import dev.relay.android.ui.RowSize
 import dev.relay.android.ui.Sheet
 import dev.relay.android.ui.Spinner
 import dev.relay.android.ui.Text
 import dev.relay.android.ui.pressable
 import dev.relay.android.ui.theme.RelayColors
 import dev.relay.android.ui.theme.RelayTheme
+import io.github.lyxnx.compose.ui.tablericons.TablerIcons
+import io.github.lyxnx.compose.ui.tablericons.outline.Gauge
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,7 +87,7 @@ import kotlinx.coroutines.launch
 
 private val rank = mapOf("ok" to 0, "warn" to 1, "hot" to 2, "spent" to 3)
 
-private fun paceColor(pace: String, fallback: Color, c: RelayColors) = when (pace) {
+internal fun paceColor(pace: String, fallback: Color, c: RelayColors) = when (pace) {
     "warn" -> c.waiting
     "hot", "spent" -> c.danger
     else -> fallback
@@ -101,7 +106,7 @@ class UsageState(
     val resetAction: ResetAction? = null,
 )
 
-private val resetAttempts = ResetAttempts()
+internal val resetAttempts = ResetAttempts()
 
 /** The agent's plan usage, looked up now and every few minutes while the app is in the foreground. */
 @Composable
@@ -268,7 +273,7 @@ private fun RowScope.BarMeter(label: String, value: String, percent: Int, color:
 
 /** A round bar; [mark] is where an even pace would leave it. */
 @Composable
-private fun Track(percent: Double, color: Color, mark: Double? = null, height: Int = 8) {
+internal fun Track(percent: Double, color: Color, mark: Double? = null, height: Int = 8) {
     val c = RelayTheme.colors
     val shape = RelayTheme.shapes.circle
     BoxWithConstraints(Modifier.fillMaxWidth().height(height.dp).background(c.selected, shape)) {
@@ -294,6 +299,7 @@ fun UsageSheet(
     /** The last ask for the limits failed and none were read before it. */
     unavailable: Boolean = false,
     resetAction: ResetAction? = null,
+    onAllLimits: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var compacting by remember { mutableStateOf(false) }
@@ -314,6 +320,7 @@ fun UsageSheet(
             compacting = compacting,
             unavailable = unavailable,
             resetAction = resetAction,
+            onAllLimits = onAllLimits,
         )
     }
 }
@@ -329,12 +336,16 @@ internal fun UsageContent(
     compacting: Boolean = false,
     unavailable: Boolean = false,
     resetAction: ResetAction? = null,
+    showRefreshButton: Boolean = true,
+    onAllLimits: (() -> Unit)? = null,
 ) {
     val c = RelayTheme.colors
     val list = meters(usage)
-    Group {
-        if (context != null) item { ContextTile(context, onCompact, compacting) }
-        if (cost != null) item { CostTile(cost) }
+    if (context != null || cost != null) {
+        Group {
+            if (context != null) item { ContextTile(context, onCompact, compacting) }
+            if (cost != null) item { CostTile(cost) }
+        }
     }
     val note = when {
         !reportsUsage(provider) -> "${agentName(provider)} doesn't report plan limits."
@@ -349,7 +360,21 @@ internal fun UsageContent(
     }
     usage?.credits?.let { credits -> Group(label = "Credits") { item { CreditsTile(credits) } } }
     usage?.resets?.let { resets -> Group(label = "Saved resets") { item { SavedResetsTile(resets, resetAction) } } }
-    if (reportsUsage(provider)) Button("Check again", onRefresh, variant = ButtonVariant.Secondary)
+    if (onAllLimits != null) {
+        Group {
+            item {
+                ListRow(
+                    "All limits",
+                    subtitle = "Compare every provider on this computer",
+                    size = RowSize.Sm,
+                    leading = { Icon(TablerIcons.Outline.Gauge, null, tint = c.inkSoft, size = 18.dp) },
+                    chevron = true,
+                    onClick = onAllLimits,
+                )
+            }
+        }
+    }
+    if (showRefreshButton && reportsUsage(provider)) Button("Check again", onRefresh, variant = ButtonVariant.Secondary)
 }
 
 @Composable
