@@ -1,0 +1,306 @@
+/* Plan limits & burn-rate pace cards (Usage page) and popover (Activity Bar). */
+.lo-page-section,
+.lo-popover {
+  --lo-bar-session: var(--accent);
+  --lo-bar-long: color-mix(in srgb, var(--accent) 55%, var(--muted));
+  --lo-bar-stale: color-mix(in srgb, var(--text) 18%, var(--surface));
+  --lo-warn-bar: #e3a23a;
+  --lo-hot-bar: #ef6a5a;
+  --lo-warn-text: color-mix(in srgb, #c87f14 55%, var(--text));
+  --lo-hot-text: color-mix(in srgb, #d94b3d 72%, var(--text));
+}
+
+.lo-mark {
+  flex: none;
+  color: var(--text);
+}
+
+.lo-page-section {
+  padding-top: 0;
+}
+
+.lo-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lo-section-head .lo-checked-label {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.lo-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.lo-icon-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.lo-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lo-head-refresh {
+  margin-left: 0;
+}
+
+.lo-board-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: 14px;
+}
+
+.lo-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.lo-group-head.compact {
+  margin-bottom: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.lo-group-head strong {
+  font-weight: 600;
+}
+
+.lo-group-note {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.lo-empty-group {
+  margin: 2px 4px 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.lo-bars-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  align-items: start;
+  gap: 12px 14px;
+}
+
+.lo-bar-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  padding: 12px 14px;
+}
+
+.lo-bar-card[data-lit] {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border));
+}
+
+.lo-entry-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lo-pool-ident {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lo-pool-link,
+.lo-pool-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.lo-pool-link:hover {
+  text-decoration: underline;
+}
+
+.lo-pool-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lo-lit-tag {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.lo-entry-bars {
+  display: grid;
+  gap: 9px;
+  margin-top: 8px;
+}
+
+.lo-meter {
+  --bar-color: var(--lo-bar-session);
+  display: grid;
+  gap: 4px;
+}
+
+.lo-meter:is([data-kind="weekly"], [data-kind="monthly"]) {
+  --bar-color: var(--lo-bar-long);
+}
+
+.lo-meter[data-pace="stale"] {
+  --bar-color: var(--lo-bar-stale);
+}
+
+.lo-meter[data-pace="warn"] {
+  --bar-color: var(--lo-warn-bar);
+}
+
+.lo-meter[data-pace="hot"],
+.lo-meter[data-pace="spent"] {
+  --bar-color: var(--lo-hot-bar);
+}
+
+.lo-meter[data-scoped] .lo-meter-label {
+  color: var(--muted);
+}
+
+.lo-meter-top,
+.lo-meter-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.lo-meter.compact .lo-meter-top,
+.lo-meter.compact .lo-meter-bottom {
+  font-size: 10px;
+}
+
+.lo-meter-label {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.lo-meter-right {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.lo-meter-gap::after {
+  content: "·";
+  margin-left: 5px;
+}
+
+.lo-meter-left {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.lo-track {
+  position: relative;
+  height: 4px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+}
+
+.lo-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--bar-color);
+  transition: width 0.3s;
+}
+
+.lo-pace-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--text);
+  opacity: 0.72;
+  transform: translateX(-50%);
+}
+
+.lo-meter-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.lo-meter[data-pace="warn"] .lo-meter-limit {
+  color: var(--lo-warn-text);
+}
+
+.lo-meter[data-pace="hot"] .lo-meter-limit,
+.lo-meter[data-pace="spent"] .lo-meter-limit {
+  color: var(--lo-hot-text);
+}
+
+.lo-state-msg {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lo-extras {
+  display: grid;
+  gap: 5px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lo-extras.compact {
+  margin-top: 6px;
+  padding-top: 6px;
+  font-size: 10.5px;
+}
+
+.lo-extra-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.lo-extra-row small {
+  color: var(--muted);
+  font-size: 10.5px;
+}

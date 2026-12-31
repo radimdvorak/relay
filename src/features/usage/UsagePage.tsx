@@ -21,8 +21,7 @@ import {
   rhythmLine,
   weekdayDays,
 } from "./rhythm";
-import { RoomLeft } from "./room/RoomLeft";
-import { useRoom } from "./room/useRoom";
+import { LimitsBoard } from "../limits/LimitsBoard";
 import { ShareDialog } from "./ShareDialog";
 import {
   DayColumns,
@@ -83,6 +82,60 @@ function Segmented<T extends string>({
   );
 }
 
+function HistoryHeader({
+  period,
+  measure,
+  range,
+  canShare,
+  onMeasure,
+  onRange,
+  onShare,
+}: {
+  period: string | undefined;
+  measure: UsageMeasure;
+  range: UsageRange;
+  canShare: boolean;
+  onMeasure: (value: UsageMeasure) => void;
+  onRange: (value: UsageRange) => void;
+  onShare: () => void;
+}) {
+  return (
+    <header className="us-history-head">
+      <div>
+        <h2>History</h2>
+        <p>
+          {period && `${period}. `}
+          Only on this computer; nothing leaves it.
+        </p>
+      </div>
+      <div className="us-tools">
+        <Segmented
+          label="Measure"
+          value={measure}
+          options={measures}
+          onChange={onMeasure}
+        />
+        <Segmented
+          label="Period"
+          value={range}
+          options={ranges}
+          onChange={onRange}
+        />
+        <button
+          type="button"
+          className="us-share-button"
+          title="Share image…"
+          aria-label="Share image…"
+          disabled={!canShare}
+          onClick={onShare}
+        >
+          <ImageDown size={15} />
+        </button>
+      </div>
+    </header>
+  );
+}
+
 export function UsagePage({
   onOpenChat,
 }: {
@@ -109,50 +162,36 @@ export function UsagePage({
   return (
     <div className="us-page">
       <header className="us-head">
-        <div>
-          <h1>Usage</h1>
-          <p>
-            {period && `${period}. `}
-            Only on this computer; nothing leaves it.
-          </p>
-        </div>
-        <div className="us-tools">
-          <Segmented
-            label="Measure"
-            value={measure}
-            options={measures}
-            onChange={setMeasure}
-          />
-          <Segmented
-            label="Period"
-            value={range}
-            options={ranges}
-            onChange={setRange}
-          />
-          <button
-            type="button"
-            className="us-share-button"
-            title="Share image…"
-            aria-label="Share image…"
-            disabled={!summary?.totals.tokens}
-            onClick={() => setSharing(true)}
-          >
-            <ImageDown size={15} />
-          </button>
-        </div>
+        <h1>Usage</h1>
       </header>
-      {query.error ? (
-        <ErrorBox error={query.error} />
-      ) : !summary ? (
-        <Loading />
-      ) : summary.since === undefined ? (
-        <p className="us-empty">
-          Nothing counted yet. Relay counts from here on: every answer, and the
-          titles, commit messages and checks it asks agents for.
-        </p>
-      ) : (
-        <Rhythmic summary={summary} measure={measure} onOpenChat={onOpenChat} />
-      )}
+      <LimitsBoard />
+      <section className="us-history-section">
+        <HistoryHeader
+          period={period}
+          measure={measure}
+          range={range}
+          canShare={Boolean(summary?.totals.tokens)}
+          onMeasure={setMeasure}
+          onRange={setRange}
+          onShare={() => setSharing(true)}
+        />
+        {query.error ? (
+          <ErrorBox error={query.error} />
+        ) : !summary ? (
+          <Loading />
+        ) : summary.since === undefined ? (
+          <p className="us-empty">
+            Nothing counted yet. Relay counts from here on: every answer, and
+            the titles, commit messages and checks it asks agents for.
+          </p>
+        ) : (
+          <Rhythmic
+            summary={summary}
+            measure={measure}
+            onOpenChat={onOpenChat}
+          />
+        )}
+      </section>
       {sharing && summary && (
         <ShareDialog
           summary={summary}
@@ -185,8 +224,6 @@ function Block({
 }
 
 const OTHERS_AFTER = 4;
-/** Accounts that fit beside the rhythm charts; more get a row of their own. */
-const ROOM_BESIDE = 4;
 
 /** A label as it reads mid-sentence: "Thread titles" to "thread titles", "PR triage" as is. */
 const midSentence = (label: string) =>
@@ -222,8 +259,6 @@ function Rhythmic({
     .sort((a, b) => b[m] - a[m])
     .slice(0, 3);
   const relay = m === "usd" ? totals.relayUsd : totals.relayFresh;
-  const room = useRoom();
-  const rooms = room.accounts.length;
   return (
     <div className="us-rhythmic">
       <p className="us-lede">
@@ -246,13 +281,7 @@ function Rhythmic({
         {hours(totals.agentMs)} of agents working
       </p>
 
-      <div
-        className={
-          rooms
-            ? `us-rhythm with-room${rooms > ROOM_BESIDE ? " wide-room" : ""}`
-            : "us-rhythm"
-        }
-      >
+      <div className="us-rhythm">
         <div>
           <h3>An average day</h3>
           <HourColumns
@@ -277,7 +306,6 @@ function Rhythmic({
             </p>
           )}
         </div>
-        {rooms > 0 && <RoomLeft room={room} />}
       </div>
 
       <Block title="Day by day">

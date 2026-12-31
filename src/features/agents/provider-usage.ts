@@ -67,6 +67,7 @@ export const usageOptions = (
     queryKey: usageKey(provider, account, there),
     queryFn: () => readUsage(provider, false, account, there),
     staleTime: REFRESH_MS,
+    gcTime: 24 * 60 * 60 * 1000,
   });
 
 /** Each observed account has one poll, shared by all its views in this window. */
