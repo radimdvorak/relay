@@ -1,5 +1,27 @@
-import type { SwarmWorker } from "../../../shared/swarm";
+import type { SwarmSnapshot, SwarmWorker } from "../../../shared/swarm";
+
 export const minute = 60000;
+const SLEEPING_GRACE_MS = 5 * minute;
+
+export function swarmPollInterval(
+  running: boolean,
+  snapshot: SwarmSnapshot | null | undefined,
+  now = Date.now(),
+): number | false {
+  const workers = snapshot?.workers;
+  if (running || workers?.some((w) => w.state === "running")) return 5000;
+  if (!workers?.some((w) => w.state === "sleeping")) return false;
+  const latest = workers.reduce(
+    (max, worker) =>
+      worker.spans.reduce((inner, [, end]) => Math.max(inner, end), max),
+    0,
+  );
+
+  // Keep polling briefly while workers are asleep right after activity (e.g.
+  // during a worker-to-worker handoff), then stop once the swarm goes quiet.
+  if (latest > 0 && now - latest >= SLEEPING_GRACE_MS) return false;
+  return 30000;
+}
 
 export function timeRange(
   workers: SwarmWorker[],

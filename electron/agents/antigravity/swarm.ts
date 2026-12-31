@@ -11,6 +11,7 @@ import { appDataDir } from "./account";
 const member = z.object({
   conversation_id: z.uuid(),
   phase: z.string(),
+  wake_mode: z.string().optional(),
   model: z.string().optional(),
   workspace_mode: z.string().optional(),
   killed: z.boolean().optional(),
@@ -32,8 +33,27 @@ const tool = z.object({
 
 const event = z.object({
   created_at: z.string(),
+  type: z.string().optional(),
   tool_calls: z.array(tool).optional().catch(undefined),
 });
+
+const PASSIVE_TOOLS = new Set(["read_board", "swarm_wait"]);
+
+interface Burst {
+  start: number;
+  end: number;
+  hasAnyTool: boolean;
+  hasActiveTool: boolean;
+  onlySystem: boolean;
+}
+
+// Timer check-ins and unhandled wakeups (read_board + swarm_wait only) must
+// not extend the timeline once real work has stopped.
+function burstHasWork(burst: Burst) {
+  if (burst.hasActiveTool) return true;
+  if (burst.hasAnyTool) return false;
+  return !burst.onlySystem;
+}
 
 // Show what ran without exposing command arguments, file contents or model reasoning.
 function toolLabel(call: z.infer<typeof tool>) {
@@ -86,20 +106,47 @@ async function activity(path: string): Promise<Activity> {
   if (previous?.mtime === info.mtimeMs && previous.size === info.size)
     return previous.data;
   const { spans, steps } = data;
+  const bursts: Burst[] = [];
+
   await records(path, (row) => {
     const step = event.safeParse(row).data;
     if (!step) return;
     const time = Date.parse(step.created_at);
     if (!Number.isFinite(time)) return;
-    for (const call of step.tool_calls ?? []) {
+    const calls = step.tool_calls ?? [];
+
+    for (const call of calls) {
       steps.push({ time, label: toolLabel(call) });
       if (steps.length > 6) steps.shift();
     }
-    const last = spans.at(-1);
+
+    let burst = bursts.at(-1);
+
     // Quiet minutes separate bursts. A timestamp alone isn't a running timer.
-    if (!last || time - last[1] > 60_000) spans.push([time, time]);
-    else last[1] = Math.max(last[1], time);
+    if (!burst || time - burst.end > 60_000) {
+      burst = {
+        start: time,
+        end: time,
+        hasAnyTool: false,
+        hasActiveTool: false,
+        onlySystem: true,
+      };
+      bursts.push(burst);
+    } else {
+      burst.end = Math.max(burst.end, time);
+    }
+
+    if (step.type !== "SYSTEM_MESSAGE") burst.onlySystem = false;
+
+    for (const call of calls) {
+      burst.hasAnyTool = true;
+      if (!PASSIVE_TOOLS.has(call.name)) burst.hasActiveTool = true;
+    }
   });
+
+  for (const burst of bursts) {
+    if (burstHasWork(burst)) spans.push([burst.start, burst.end]);
+  }
   if (cache.size >= 128) cache.delete(cache.keys().next().value!);
   cache.set(path, { mtime: info.mtimeMs, size: info.size, data });
   return data;
@@ -117,7 +164,7 @@ async function reports(path: string) {
         done.delete(name!);
       return;
     }
-    const reported = /^(?:@coordinator\s+)?\[done\]/i.test(message.text);
+    const reported = /^(?:@[\w-]+\s+)*\[done\]/i.test(message.text);
     if (reported) done.add(message.agent);
     else done.delete(message.agent);
     if (message.seq === undefined) return;
@@ -141,9 +188,13 @@ function status(
   reported: boolean,
 ): SwarmWorker["state"] {
   if (m.phase === "FAILED" || m.phase === "ERROR") return "failed";
+  // Live workers keep phase "RUNNING" even while asleep on the board;
+  // wake_mode is "working" only during an active turn.
+  if (m.phase === "RUNNING" && !m.killed && m.wake_mode === "working")
+    return "running";
   if (reported || m.phase === "DONE") return "done";
   if (m.killed || m.phase === "KILLED") return "stopped";
-  if (m.phase === "RUNNING") return "running";
+  if (m.phase === "RUNNING") return m.wake_mode ? "sleeping" : "running";
   return "sleeping";
 }
 

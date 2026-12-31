@@ -282,7 +282,10 @@ export function Timeline({
         className="swarm-chart"
         ref={viewport}
         {...scrub.controls(false)}
-        onWheel={(e) => scrub.wheel(e.shiftKey ? e.deltaY : e.deltaX)}
+        onWheel={(e) => {
+          if (e.shiftKey) return scrub.wheel(e.deltaY);
+          if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) scrub.wheel(e.deltaX);
+        }}
       >
         <Ruler range={range} />
         <div

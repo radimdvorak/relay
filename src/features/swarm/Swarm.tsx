@@ -6,6 +6,7 @@ import type { SwarmSnapshot } from "../../../shared/swarm";
 import { api } from "../../lib/api";
 import { usePoll } from "../../lib/poll";
 import { Board } from "./Board";
+import { swarmPollInterval } from "./range";
 import { Timeline } from "./Timeline";
 import "./swarm.css";
 
@@ -36,13 +37,7 @@ export function Swarm({
   const query = useQuery({
     queryKey: ["swarm", chatId, turn.id],
     queryFn: () => api.projectChatSwarm(chatId, turn.parentId ?? undefined),
-    refetchInterval: ({ state }) => {
-      if (running || state.data?.workers.some((w) => w.state === "running"))
-        return poll(5000);
-      if (state.data?.workers.some((w) => w.state === "sleeping"))
-        return poll(30000);
-      return false;
-    },
+    refetchInterval: ({ state }) => poll(swarmPollInterval(running, state.data)),
   });
   const { refetch } = query;
   useEffect(() => {
