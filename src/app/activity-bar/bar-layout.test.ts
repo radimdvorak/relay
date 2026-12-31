@@ -23,6 +23,7 @@ describe("barOrderFrom", () => {
       "pulls",
       "schedules",
       "clockify",
+      "limits",
     ]);
   });
 
@@ -57,19 +58,20 @@ describe("placeSlot", () => {
 
 describe("fitBar", () => {
   it("shows everything when it fits, with no menu", () => {
-    const fit = fitBar([...defaultBarOrder], roomFor(7), everything);
+    const fit = fitBar([...defaultBarOrder], roomFor(8), everything);
     expect(fit).toEqual({ shown: defaultBarOrder, more: [] });
   });
 
-  it("folds the last icons into the menu, which takes one icon's room", () => {
-    const fit = fitBar([...defaultBarOrder], roomFor(6), everything);
-    // Six places: the timer, four icons and "…".
-    expect(fit.more).toEqual(["schedules", "usage"]);
+  it("folds Usage before Limits when narrow, and the menu takes one icon's room", () => {
+    const fit = fitBar([...defaultBarOrder], roomFor(7), everything);
+    // Seven places: the timer, five icons and "…".
+    expect(fit.more).toEqual(["limits", "usage"]);
     expect(fit.shown).toEqual([
       "threads",
       "computers",
       "search",
       "pulls",
+      "schedules",
       "fill",
       "clockify",
     ]);
@@ -88,6 +90,7 @@ describe("fitBar", () => {
       "search",
       "pulls",
       "schedules",
+      "limits",
       "usage",
     ]);
   });
@@ -95,7 +98,7 @@ describe("fitBar", () => {
   it("leaves out a timer that doesn't show, giving its room to the others", () => {
     const fit = fitBar(
       [...defaultBarOrder],
-      roomFor(6),
+      roomFor(7),
       (item) => item !== "clockify",
     );
     expect(fit.more).toEqual([]);

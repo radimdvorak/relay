@@ -8,6 +8,7 @@ export const barItems = [
   "pulls",
   "schedules",
   "clockify",
+  "limits",
   "usage",
 ] as const;
 
@@ -25,6 +26,7 @@ export const defaultBarOrder: readonly BarSlot[] = [
   "schedules",
   "fill",
   "clockify",
+  "limits",
   "usage",
 ];
 

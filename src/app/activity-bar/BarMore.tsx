@@ -7,12 +7,19 @@ import { BarDot, type BarEntry } from "./ActivityBarButton";
  * The icons that didn't fit along the sidebar's bottom. A dot on one of
  * them shows on the "…" too, so nothing waiting gets folded out of sight.
  */
-export function BarMore({ items }: { items: BarEntry[] }) {
+export function BarMore({
+  items,
+  triggerRef,
+}: {
+  items: BarEntry[];
+  triggerRef?: (el: HTMLElement | null) => void;
+}) {
   const waiting = items.find((item) => item.dot);
   const label = "More";
   return (
     <Menu.Root>
       <Menu.Trigger
+        ref={triggerRef}
         className={`activity-bar-button activity-bar-more ${items.some((item) => item.current) ? "active" : ""}`}
         aria-label={waiting ? `${label} · ${waiting.dot}` : label}
         title={waiting ? `${label} · ${waiting.dot}` : label}

@@ -1,6 +1,8 @@
 import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
+import { Popover } from "@base-ui/react/popover";
 import {
   ChartColumn,
+  Gauge,
   GitPullRequest,
   MessagesSquare,
   Monitor,
@@ -11,6 +13,8 @@ import { ClockifyTimer } from "../../features/plugins/ClockifyTimer";
 import { ColabActivityButton } from "../../features/colab-gpu/ColabActivityButton";
 import { DeviceIcon } from "../../features/handoff/DeviceIcon";
 import { usePairedComputers } from "../../features/handoff/usePairedComputers";
+import { LimitsPopover } from "../../features/limits/LimitsPopover";
+import { useCachedLimitsUrgent } from "../../features/limits/useCachedLimitsUrgent";
 import {
   useClockifyStatus,
   usePluginEnabled,
@@ -25,6 +29,7 @@ import type { ShellNavigation, Surface } from "../useShellNavigation";
 import type { SidebarVisibility } from "../useSidebarVisibility";
 import {
   BarButton,
+  BarDot,
   ScheduledThreadIcon,
   type BarEntry,
 } from "./ActivityBarButton";
@@ -122,6 +127,8 @@ function useBarEntries(
   props: BarProps,
   bar: ReturnType<typeof barNavigation>,
   iconSize: number,
+  limitsUrgent: string | undefined,
+  onOpenLimits: () => void,
 ): Record<MenuItem | "settings", BarEntry> {
   const { page } = bar;
   const computers = usePairedComputers().data ?? [];
@@ -166,6 +173,12 @@ function useBarEntries(
       icon: <ScheduledThreadIcon size={iconSize} />,
       current: page === "schedules",
       onClick: bar.toggleSchedules,
+    },
+    limits: {
+      label: "Limits",
+      icon: <Gauge size={iconSize} />,
+      dot: limitsUrgent,
+      onClick: onOpenLimits,
     },
     usage: {
       label: "Usage",
@@ -236,6 +249,89 @@ function useBarFit(
   return { ref, fit };
 }
 
+function LimitsBarButton({
+  open,
+  onOpenChange,
+  side,
+  iconSize,
+  urgent,
+  onOpenUsagePage,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  side: "right" | "top";
+  iconSize: number;
+  urgent: string | undefined;
+  onOpenUsagePage: () => void;
+}) {
+  const title = urgent ? `Limits & pace · ${urgent}` : "Limits & pace";
+  return (
+    <LimitsPopover
+      open={open}
+      onOpenChange={onOpenChange}
+      side={side}
+      onOpenUsagePage={onOpenUsagePage}
+      trigger={
+        <Popover.Trigger
+          type="button"
+          className={`activity-bar-button ${open ? "active" : ""}`}
+          aria-label={title}
+          title={title}
+        >
+          <Gauge size={iconSize} />
+          {urgent && <BarDot />}
+        </Popover.Trigger>
+      }
+    />
+  );
+}
+
+function ActivityBarSlot({
+  name,
+  drag,
+  entries,
+  timer,
+  limitsControl,
+}: {
+  name: BarSlot;
+  drag: ReturnType<typeof useBarDrag>;
+  entries: Record<MenuItem | "settings", BarEntry>;
+  timer: ReactNode;
+  limitsControl: ReactNode;
+}) {
+  if (name === "fill")
+    return <span className="activity-bar-fill" {...drag.over(name)} />;
+  let content: ReactNode;
+  if (name === "clockify") content = timer;
+  else if (name === "limits") content = limitsControl;
+  else content = <BarButton {...entries[name]} />;
+  return (
+    <span
+      className="activity-bar-slot"
+      draggable
+      data-moving={drag.moving === name || undefined}
+      {...drag.handlers(name)}
+    >
+      {content}
+    </span>
+  );
+}
+
+function useLimitsBarControl(
+  nav: ShellNavigation,
+  settings: ReturnType<typeof useSettingsPage>,
+  toggleUsage: () => void,
+) {
+  const [open, setOpen] = useState(false);
+  const [moreTrigger, setMoreTrigger] = useState<HTMLElement | null>(null);
+  const urgent = useCachedLimitsUrgent();
+  const openUsage = () => {
+    if (nav.surface !== "usage") toggleUsage();
+    else if (settings.open) settings.close();
+  };
+  return { open, setOpen, moreTrigger, setMoreTrigger, urgent, openUsage };
+}
+
 /**
  * The threads, thread search and the pages that open in place of a project,
  * in the order they were dragged into, and Settings last after a line. On
@@ -246,41 +342,19 @@ export function ActivityBar(props: BarProps) {
   const { nav, settings, sidebar } = props;
   const position = useBarPosition();
   const bottom = position === "bottom";
+  const side = bottom ? "top" : "right";
+  const iconSize = bottom ? 16 : 19;
   const bar = barNavigation(props, useSidebarShows());
-  const entries = useBarEntries(props, bar, bottom ? 16 : 19);
+  const limits = useLimitsBarControl(nav, settings, bar.toggleUsage);
+  const entries = useBarEntries(props, bar, iconSize, limits.urgent, () =>
+    limits.setOpen(true),
+  );
   const drag = useBarDrag(useBarOrder(), !bottom);
   const { ref, fit } = useBarFit(bottom, drag.order, sidebar.barRef);
   // Time spent on Pull requests, Usage or Schedules isn't the project's.
   const tracked = nav.surface === "project" ? nav : undefined;
   const folded = sidebar.barFolded;
   const away = folded && !sidebar.peek;
-  const timer = (
-    <ClockifyTimer
-      projectId={tracked?.project?.id}
-      projectName={tracked?.project?.name}
-      chatId={tracked?.chat?.id}
-      side={bottom ? "top" : "right"}
-      onSetUp={() => settings.show("integrations")}
-    />
-  );
-
-  const slot = (name: BarSlot): ReactNode => {
-    if (name === "fill")
-      return (
-        <span key="fill" className="activity-bar-fill" {...drag.over(name)} />
-      );
-    return (
-      <span
-        key={name}
-        className="activity-bar-slot"
-        draggable
-        data-moving={drag.moving === name || undefined}
-        {...drag.handlers(name)}
-      >
-        {name === "clockify" ? timer : <BarButton {...entries[name]} />}
-      </span>
-    );
-  };
 
   return (
     <nav
@@ -293,14 +367,49 @@ export function ActivityBar(props: BarProps) {
       onMouseEnter={folded ? sidebar.peekOpen : undefined}
       onMouseLeave={folded ? sidebar.peekClose : undefined}
     >
-      {fit.shown.map(slot)}
+      {fit.shown.map((name) => (
+        <ActivityBarSlot
+          key={name}
+          name={name}
+          drag={drag}
+          entries={entries}
+          timer={
+            <ClockifyTimer
+              projectId={tracked?.project?.id}
+              projectName={tracked?.project?.name}
+              chatId={tracked?.chat?.id}
+              side={side}
+              onSetUp={() => settings.show("integrations")}
+            />
+          }
+          limitsControl={
+            <LimitsBarButton
+              open={limits.open}
+              onOpenChange={limits.setOpen}
+              side={side}
+              iconSize={iconSize}
+              urgent={limits.urgent}
+              onOpenUsagePage={limits.openUsage}
+            />
+          }
+        />
+      ))}
       {fit.more.length > 0 && (
-        <BarMore items={fit.more.map((name) => entries[name])} />
+        <BarMore
+          items={fit.more.map((name) => entries[name])}
+          triggerRef={limits.setMoreTrigger}
+        />
       )}
-      <ColabActivityButton
-        side={bottom ? "top" : "right"}
-        iconSize={bottom ? 16 : 19}
-      />
+      {fit.more.includes("limits") && (
+        <LimitsPopover
+          open={limits.open}
+          onOpenChange={limits.setOpen}
+          side="top"
+          anchor={limits.moreTrigger}
+          onOpenUsagePage={limits.openUsage}
+        />
+      )}
+      <ColabActivityButton side={side} iconSize={iconSize} />
       <span className="activity-bar-line" aria-hidden="true" />
       <BarButton {...entries.settings} />
     </nav>
