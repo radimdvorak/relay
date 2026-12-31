@@ -31,6 +31,7 @@ import {
   DevCheckoutLabel,
   DevSwitchMark,
 } from "../features/sidebar/DevSwitchMenu";
+import { DevProfileButton } from "../features/updates/DevProfileButton";
 import { DevRestartButton } from "../features/updates/DevRestartButton";
 import { RunningVersion } from "../features/updates/RunningVersion";
 import { openSettings } from "../lib/settings-page";
@@ -94,6 +95,7 @@ export function TitlebarBrand({
       {/* Under `npm run dev` only; empty, it takes no room. */}
       <div className="brand-dev">
         <DevCheckoutLabel />
+        <DevProfileButton />
         <DevRestartButton />
       </div>
     </div>
